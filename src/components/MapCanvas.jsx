@@ -277,7 +277,7 @@ export default function MapCanvas() {
         const factor = dist / pinchStart.current.dist;
         const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
         const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        const newZoom = Math.max(0.1, Math.min(3, pinchStart.current.zoom * factor));
+        const newZoom = Math.max(0.03, Math.min(3, pinchStart.current.zoom * factor));
         useWorldStore.getState().zoomCamera(newZoom / useWorldStore.getState().camera.zoom, centerX, centerY);
       }
     }

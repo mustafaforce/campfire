@@ -43,3 +43,6 @@ export function screenToWorld(sx, sy, camera, canvasWidth, canvasHeight) {
   const worldY = (sy - canvasHeight / 2) / camera.zoom + camera.y;
   return { x: worldX, y: worldY };
 }
+
+// Re-export projection functions for convenience
+export { latLngToWorld, worldToLatLng } from './worldMap.js';

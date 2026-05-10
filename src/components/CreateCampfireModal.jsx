@@ -1,11 +1,32 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useWorldStore } from '../store/worldStore.js';
+import { latLngToWorld } from '../utils/worldMap.js';
 
 export default function CreateCampfireModal() {
   const { showCreateModal, setShowCreateModal, createCampfire, camera } = useWorldStore();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState('public'); // 'public' | 'private'
+  const [geoLocation, setGeoLocation] = useState(null); // { lat, lng }
+  const [geoStatus, setGeoStatus] = useState('idle'); // 'idle' | 'loading' | 'success' | 'denied'
+
+  // Request geolocation when modal opens
+  useEffect(() => {
+    if (!showCreateModal) return;
+    if (!navigator.geolocation) {
+      setGeoStatus('denied');
+      return;
+    }
+    setGeoStatus('loading');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGeoLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setGeoStatus('success');
+      },
+      () => setGeoStatus('denied'),
+      { timeout: 8000, maximumAge: 60000 }
+    );
+  }, [showCreateModal]);
 
   if (!showCreateModal) return null;
 
@@ -14,15 +35,25 @@ export default function CreateCampfireModal() {
     const trimmed = name.trim();
     if (!trimmed || trimmed.length < 2) return;
 
-    // Create at center of current camera view
-    const worldX = camera.x + (window.innerWidth / 2) / camera.zoom;
-    const worldY = camera.y + (window.innerHeight / 2) / camera.zoom;
+    let worldX, worldY;
+    if (geoLocation) {
+      // Place at user's real geographic location
+      const pos = latLngToWorld(geoLocation.lat, geoLocation.lng);
+      worldX = pos.x;
+      worldY = pos.y;
+    } else {
+      // Fallback: center of current camera view
+      worldX = camera.x;
+      worldY = camera.y;
+    }
 
     createCampfire(trimmed, description.trim(), worldX, worldY, 'classic', visibility);
     setShowCreateModal(false);
     setName('');
     setDescription('');
     setVisibility('public');
+    setGeoLocation(null);
+    setGeoStatus('idle');
   }
 
   function handleClose() {
@@ -281,6 +312,11 @@ export default function CreateCampfireModal() {
             </div>
             <div style={{ fontFamily: 'system-ui', fontSize: 12, color: '#8a8a9a', marginTop: 4 }}>
               {visibility === 'public' ? '🌍 Public' : '🔒 Private'}
+            </div>
+            <div style={{ fontFamily: 'system-ui', fontSize: 11, color: '#afafaf', marginTop: 4 }}>
+              {geoStatus === 'loading' && '📍 Getting location...'}
+              {geoStatus === 'success' && `📍 ${geoLocation.lat.toFixed(1)}°, ${geoLocation.lng.toFixed(1)}°`}
+              {geoStatus === 'denied' && '📍 Location unavailable — using map center'}
             </div>
           </div>
 

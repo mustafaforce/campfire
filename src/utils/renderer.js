@@ -1,3 +1,5 @@
+import { drawWorldMap } from './worldMap.js';
+
 /**
  * Draw the ground with day/night and weather effects
  */
@@ -24,6 +26,9 @@ export function drawGround(ctx, width, height, camera, isNight, weather) {
   for (let y = offsetY; y < height; y += gridSize) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
 
   drawTerrain(ctx, width, height, camera);
+
+  // World map continents
+  drawWorldMap(ctx, camera, width, height);
 
   // Night overlay
   if (isNight) {

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { latLngToWorld, worldToLatLng } from '../utils/worldMap.js';
 
 const loadUser = () => {
   try {
@@ -40,22 +41,28 @@ const MOCK_USERS = [
 
 const genId = () => crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-const MOCK_CAMPFIRES = [
-  { id: '1', name: 'General Chat', x: 400, y: 300, activity: 0.9, participants: 12, messages: [], userIds: ['u1','u2','u3','u4','u5'], cluster: 'central', theme: 'classic' },
-  { id: '2', name: 'Tech Talk', x: 800, y: 400, activity: 0.7, participants: 8, messages: [], userIds: ['u2','u3','u6'], cluster: 'central', theme: 'classic' },
-  { id: '3', name: 'Music Share', x: 200, y: 600, activity: 0.4, participants: 5, messages: [], userIds: ['u1','u4','u7'], cluster: 'west', theme: 'classic' },
-  { id: '4', name: 'Design Lounge', x: 600, y: 200, activity: 0.85, participants: 15, messages: [], userIds: ['u3','u5','u6','u8'], cluster: 'central', theme: 'classic' },
-  { id: '5', name: 'Late Night', x: 900, y: 700, activity: 0.2, participants: 3, messages: [], userIds: ['u1','u2'], cluster: 'east', theme: 'classic' },
-  { id: '6', name: 'Food & Cooking', x: 300, y: 900, activity: 0.6, participants: 7, messages: [], userIds: ['u4','u5','u7'], cluster: 'west', theme: 'classic' },
-  { id: '7', name: 'Gaming', x: 700, y: 800, activity: 0.95, participants: 20, messages: [], userIds: ['u2','u3','u6','u8'], cluster: 'east', theme: 'classic' },
-  { id: '8', name: 'Books', x: 100, y: 200, activity: 0.3, participants: 4, messages: [], userIds: ['u1','u7'], cluster: 'north', theme: 'classic' },
+// Campfires at real-world locations (lat, lng)
+const CAMPFIRE_LOCATIONS = [
+  { id: '1', name: 'General Chat', lat: 40.7, lng: -74.0, activity: 0.9, participants: 12, userIds: ['u1','u2','u3','u4','u5'], cluster: 'americas', theme: 'classic' }, // New York
+  { id: '2', name: 'Tech Talk', lat: 37.8, lng: -122.4, activity: 0.7, participants: 8, userIds: ['u2','u3','u6'], cluster: 'americas', theme: 'classic' }, // San Francisco
+  { id: '3', name: 'Music Share', lat: 51.5, lng: -0.1, activity: 0.4, participants: 5, userIds: ['u1','u4','u7'], cluster: 'europe', theme: 'classic' }, // London
+  { id: '4', name: 'Design Lounge', lat: 48.9, lng: 2.3, activity: 0.85, participants: 15, userIds: ['u3','u5','u6','u8'], cluster: 'europe', theme: 'classic' }, // Paris
+  { id: '5', name: 'Late Night', lat: 35.7, lng: 139.7, activity: 0.2, participants: 3, userIds: ['u1','u2'], cluster: 'asia', theme: 'classic' }, // Tokyo
+  { id: '6', name: 'Food & Cooking', lat: 19.4, lng: 72.9, activity: 0.6, participants: 7, userIds: ['u4','u5','u7'], cluster: 'asia', theme: 'classic' }, // Mumbai
+  { id: '7', name: 'Gaming', lat: 37.6, lng: 127.0, activity: 0.95, participants: 20, userIds: ['u2','u3','u6','u8'], cluster: 'asia', theme: 'classic' }, // Seoul
+  { id: '8', name: 'Books', lat: -33.9, lng: 151.2, activity: 0.3, participants: 4, userIds: ['u1','u7'], cluster: 'oceania', theme: 'classic' }, // Sydney
 ];
 
+const MOCK_CAMPFIRES = CAMPFIRE_LOCATIONS.map(cf => {
+  const { x, y } = latLngToWorld(cf.lat, cf.lng);
+  return { ...cf, x, y, messages: [] };
+});
+
 const CLUSTER_NAMES = {
-  central: 'Town Square',
-  west: 'West End',
-  east: 'East Side',
-  north: 'North Grove',
+  americas: 'Americas',
+  europe: 'Europe',
+  asia: 'Asia-Pacific',
+  oceania: 'Oceania',
 };
 
 const INITIAL_MESSAGES = [
@@ -76,11 +83,11 @@ MOCK_USERS.forEach(u => {
 });
 
 const ARCHIVED_CAMPFIRES = [
-  { id: 'a1', name: 'Startup Ideas', x: 500, y: 500, activity: 0.05, participants: 0, messages: [
+  { id: 'a1', name: 'Startup Ideas', ...latLngToWorld(34.1, -118.2), activity: 0.05, participants: 0, messages: [ // Los Angeles
     { id: 'm1', user: 'Alice', text: 'Anyone working on something cool?', time: Date.now() - 86400000 * 3, reactions: [] },
     { id: 'm2', user: 'Bob', text: 'I have an idea for a gardening app', time: Date.now() - 86400000 * 3 + 300000, reactions: [] },
   ], artifacts: [] },
-  { id: 'a2', name: 'Movie Night', x: 350, y: 450, activity: 0.05, participants: 0, messages: [
+  { id: 'a2', name: 'Movie Night', ...latLngToWorld(52.5, 13.4), activity: 0.05, participants: 0, messages: [ // Berlin
     { id: 'm3', user: 'Diana', text: 'What should we watch tonight?', time: Date.now() - 86400000 * 5, reactions: [] },
   ], artifacts: [] },
 ];
@@ -214,11 +221,11 @@ export const useWorldStore = create((set, get) => ({
   },
 
   // === CAMERA ===
-  camera: { x: 0, y: 0, zoom: 0.3, targetX: null, targetY: null, targetZoom: null, isAnimating: false },
+  camera: { x: 0, y: -3000, zoom: 0.08, targetX: null, targetY: null, targetZoom: null, isAnimating: false },
   setCamera: (camera) => set({ camera }),
   panCamera: (dx, dy) => set((s) => ({ camera: { ...s.camera, x: s.camera.x + dx / s.camera.zoom, y: s.camera.y + dy / s.camera.zoom } })),
   zoomCamera: (factor, centerX, centerY) => set((s) => {
-    const newZoom = Math.max(0.1, Math.min(3, s.camera.zoom * factor));
+    const newZoom = Math.max(0.03, Math.min(3, s.camera.zoom * factor));
     return { camera: { ...s.camera, x: ((centerX / s.camera.zoom) + s.camera.x) - (centerX / newZoom), y: ((centerY / s.camera.zoom) + s.camera.y) - (centerY / newZoom), zoom: newZoom } };
   }),
   animateToCampfire: (campfireId) => {
@@ -227,16 +234,23 @@ export const useWorldStore = create((set, get) => ({
     set({ camera: { ...get().camera, targetX: cf.x, targetY: cf.y, targetZoom: 1.2, isAnimating: true }, selectedCampfireId: campfireId, showChat: true, enlargedChat: false, showProfile: null });
     get().clearUnread(campfireId);
   },
-  zoomOut: () => set({ camera: { ...get().camera, targetX: 500, targetY: 500, targetZoom: 0.3, isAnimating: true }, selectedCampfireId: null, showChat: false, enlargedChat: false, showProfile: null }),
+  zoomOut: () => set({ camera: { ...get().camera, targetX: 0, targetY: -3000, targetZoom: 0.08, isAnimating: true }, selectedCampfireId: null, showChat: false, enlargedChat: false, showProfile: null }),
   updateCameraAnimation: (dt) => {
     const { camera } = get();
     if (!camera.isAnimating) return;
-    const speed = 3;
-    const lerp = (a, b, t) => a + (b - a) * Math.min(1, t * speed);
-    const newX = camera.targetX !== null ? lerp(camera.x, camera.targetX, dt) : camera.x;
-    const newY = camera.targetY !== null ? lerp(camera.y, camera.targetY, dt) : camera.y;
-    const newZoom = camera.targetZoom !== null ? lerp(camera.zoom, camera.targetZoom, dt) : camera.zoom;
-    const isDone = Math.abs(newX - (camera.targetX ?? newX)) < 0.5 && Math.abs(newY - (camera.targetY ?? newY)) < 0.5 && Math.abs(newZoom - (camera.targetZoom ?? newZoom)) < 0.005;
+    const speed = 5;
+    const mix = Math.min(1, dt * speed);
+    const lerp = (a, b) => a + (b - a) * mix;
+    const newX = camera.targetX !== null ? lerp(camera.x, camera.targetX) : camera.x;
+    const newY = camera.targetY !== null ? lerp(camera.y, camera.targetY) : camera.y;
+    // Log-lerp for zoom (handles large ratio changes like 1.2 → 0.08 smoothly)
+    let newZoom = camera.zoom;
+    if (camera.targetZoom !== null) {
+      const logCur = Math.log(camera.zoom);
+      const logTgt = Math.log(camera.targetZoom);
+      newZoom = Math.exp(logCur + (logTgt - logCur) * mix);
+    }
+    const isDone = Math.abs(newX - (camera.targetX ?? newX)) < 1 && Math.abs(newY - (camera.targetY ?? newY)) < 1 && Math.abs(newZoom - (camera.targetZoom ?? newZoom)) < 0.002;
     set({ camera: { ...camera, x: newX, y: newY, zoom: newZoom, isAnimating: !isDone } });
   },
 
@@ -252,7 +266,15 @@ export const useWorldStore = create((set, get) => ({
     get().createCampfire(name, '', worldX, worldY, 'classic');
   },
   createCampfire: (name, description, worldX, worldY, theme, visibility) => {
-    const newCf = { id: genId(), name, description, x: worldX, y: worldY, activity: 1.0, participants: 1, messages: [], userIds: [], artifacts: [], ghostMessage: null, cluster: 'central', theme: theme || 'classic', visibility: visibility || 'public' };
+    // Determine cluster from longitude (rough geographic region)
+    let cluster = 'americas';
+    try {
+      const { lng } = worldToLatLng(worldX, worldY);
+      if (lng > -30 && lng < 60) cluster = 'europe';
+      else if (lng >= 60 && lng < 150) cluster = 'asia';
+      else if (lng >= 150 || lng < -150) cluster = 'oceania';
+    } catch {}
+    const newCf = { id: genId(), name, description, x: worldX, y: worldY, activity: 1.0, participants: 1, messages: [], userIds: [], artifacts: [], ghostMessage: null, cluster, theme: theme || 'classic', visibility: visibility || 'public' };
     set((s) => ({ campfires: [...s.campfires, newCf] }));
     get().animateToCampfire(newCf.id);
     get().addToast(`Created "${name}" campfire`, 'success');
