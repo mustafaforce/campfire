@@ -7,6 +7,10 @@ const loadUser = () => {
   } catch { return null; }
 };
 const saveUser = (user) => localStorage.setItem('campfire-user', JSON.stringify(user));
+const getAuthDB = () => {
+  try { return JSON.parse(localStorage.getItem('campfire-auth') || '{}'); } catch { return {}; }
+};
+const saveAuthDB = (db) => localStorage.setItem('campfire-auth', JSON.stringify(db));
 
 const AVATAR_COLORS = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD', '#98D8C8', '#F7DC6F'];
 
@@ -66,6 +70,11 @@ MOCK_CAMPFIRES.forEach(cf => {
   cf.ghostMessage = null;
 });
 
+const INITIAL_PRESENCE = {};
+MOCK_USERS.forEach(u => {
+  INITIAL_PRESENCE[u.id] = Math.random() > 0.3 ? 'online' : Math.random() > 0.5 ? 'away' : 'offline';
+});
+
 const ARCHIVED_CAMPFIRES = [
   { id: 'a1', name: 'Startup Ideas', x: 500, y: 500, activity: 0.05, participants: 0, messages: [
     { id: 'm1', user: 'Alice', text: 'Anyone working on something cool?', time: Date.now() - 86400000 * 3, reactions: [] },
@@ -88,10 +97,59 @@ const FOOTPRINT_TRAILS = [
 
 export { FIRE_THEMES, AVAILABLE_MOODS };
 
+// Standalone utility — NOT in store to avoid getSnapshot issues
+export function getDayNight(offset = 0) {
+  const hour = (new Date().getHours() + offset) % 24;
+  return { hour, isNight: hour < 6 || hour > 20 };
+}
+
 export const useWorldStore = create((set, get) => ({
   // === CONSTANTS ===
   fireThemes: FIRE_THEMES,
   availableMoods: AVAILABLE_MOODS,
+
+  // === DARK MODE ===
+  darkMode: true,
+  toggleDarkMode: () => set((s) => ({ darkMode: !s.darkMode })),
+
+  // === TYPING INDICATORS ===
+  typingUsers: {}, // { campfireId: [{ userId, nickname, time }] }
+  _typingTimers: {},
+  setTyping: (campfireId, userId, nickname) => {
+    const timerKey = `${campfireId}-${userId}`;
+    const timers = get()._typingTimers;
+    // Debounce: skip if already set within last 2s
+    if (timers[timerKey] && Date.now() - timers[timerKey] < 2000) return;
+    set((s) => {
+      const existing = s.typingUsers[campfireId] || [];
+      const filtered = existing.filter(t => t.userId !== userId);
+      return {
+        typingUsers: { ...s.typingUsers, [campfireId]: [...filtered, { userId, nickname, time: Date.now() }] },
+        _typingTimers: { ...s._typingTimers, [timerKey]: Date.now() },
+      };
+    });
+  },
+  clearTyping: (campfireId, userId) => set((s) => ({
+    typingUsers: { ...s.typingUsers, [campfireId]: (s.typingUsers[campfireId] || []).filter(t => t.userId !== userId) },
+  })),
+
+  // === PRESENCE ===
+  presence: INITIAL_PRESENCE, // { userId: 'online' | 'away' | 'offline' }
+  setPresence: (userId, status) => set((s) => ({ presence: { ...s.presence, [userId]: status } })),
+
+  // === UNREAD ===
+  unreadCounts: { '1': 3, '7': 7, '4': 2 }, // { campfireId: number } — seeded for demo
+  incrementUnread: (campfireId) => set((s) => ({
+    unreadCounts: { ...s.unreadCounts, [campfireId]: (s.unreadCounts[campfireId] || 0) + 1 },
+  })),
+  clearUnread: (campfireId) => set((s) => ({
+    unreadCounts: { ...s.unreadCounts, [campfireId]: 0 },
+  })),
+
+  // === THREAD REPLIES ===
+  replyTo: null, // { msgId, user, text } — current reply target
+  setReplyTo: (msg) => set({ replyTo: msg }),
+  clearReplyTo: () => set({ replyTo: null }),
 
   // === USER ===
   user: loadUser(),
@@ -103,6 +161,41 @@ export const useWorldStore = create((set, get) => ({
     saveUser(user);
     set({ user });
   },
+
+  signUp: (email, password, nickname, color) => {
+    const db = getAuthDB();
+    if (db[email]) {
+      get().addToast('An account with this email already exists', 'error');
+      return false;
+    }
+    db[email] = { password, nickname, color };
+    saveAuthDB(db);
+    const user = { email, nickname, color, joinedAt: Date.now(), xp: 0, streak: 0, mood: null };
+    saveUser(user);
+    set({ user });
+    get().addToast(`Welcome, ${nickname}! Your account is ready.`, 'success');
+    return true;
+  },
+
+  signIn: (email, password) => {
+    const db = getAuthDB();
+    const account = db[email];
+    if (!account || account.password !== password) {
+      get().addToast('Invalid email or password', 'error');
+      return false;
+    }
+    const user = { email, nickname: account.nickname, color: account.color, joinedAt: Date.now(), xp: 0, streak: 0, mood: null };
+    saveUser(user);
+    set({ user });
+    get().addToast(`Welcome back, ${account.nickname}!`, 'success');
+    return true;
+  },
+
+  signOut: () => {
+    localStorage.removeItem('campfire-user');
+    set({ user: null });
+  },
+
   updateUser: (updates) => {
     const newUser = { ...get().user, ...updates };
     saveUser(newUser);
@@ -132,6 +225,7 @@ export const useWorldStore = create((set, get) => ({
     const cf = get().campfires.find((c) => c.id === campfireId);
     if (!cf) return;
     set({ camera: { ...get().camera, targetX: cf.x, targetY: cf.y, targetZoom: 1.2, isAnimating: true }, selectedCampfireId: campfireId, showChat: true, enlargedChat: false, showProfile: null });
+    get().clearUnread(campfireId);
   },
   zoomOut: () => set({ camera: { ...get().camera, targetX: 500, targetY: 500, targetZoom: 0.3, isAnimating: true }, selectedCampfireId: null, showChat: false, enlargedChat: false, showProfile: null }),
   updateCameraAnimation: (dt) => {
@@ -153,8 +247,12 @@ export const useWorldStore = create((set, get) => ({
   clusterNames: CLUSTER_NAMES,
   footprintTrails: FOOTPRINT_TRAILS,
 
-  createCampfire: (name, description, worldX, worldY, theme) => {
-    const newCf = { id: genId(), name, description, x: worldX, y: worldY, activity: 1.0, participants: 1, messages: [], userIds: [], artifacts: [], ghostMessage: null, cluster: 'central', theme: theme || 'classic' };
+  createCampfireAtPosition: (worldX, worldY) => {
+    const name = `Fire ${get().campfires.length + 1}`;
+    get().createCampfire(name, '', worldX, worldY, 'classic');
+  },
+  createCampfire: (name, description, worldX, worldY, theme, visibility) => {
+    const newCf = { id: genId(), name, description, x: worldX, y: worldY, activity: 1.0, participants: 1, messages: [], userIds: [], artifacts: [], ghostMessage: null, cluster: 'central', theme: theme || 'classic', visibility: visibility || 'public' };
     set((s) => ({ campfires: [...s.campfires, newCf] }));
     get().animateToCampfire(newCf.id);
     get().addToast(`Created "${name}" campfire`, 'success');
@@ -284,10 +382,6 @@ export const useWorldStore = create((set, get) => ({
 
   // === DAY/NIGHT CYCLE ===
   dayNightOffset: 0, // hours offset from server (0 = local time)
-  getDayNight: () => {
-    const hour = (new Date().getHours() + (get().dayNightOffset || 0)) % 24;
-    return { hour, isNight: hour < 6 || hour > 20 };
-  },
 
   // === WEATHER ===
   weather: { type: 'clear', intensity: 0 }, // clear | rain | wind
@@ -324,6 +418,11 @@ export const useWorldStore = create((set, get) => ({
     }));
     get().addSpeechBubble(campfireId, message.user, message.text);
     get().addXp(2);
+    get().clearTyping(campfireId, message.userId || 'self');
+    // Unread for non-active fires
+    if (get().selectedCampfireId !== campfireId) {
+      get().incrementUnread(campfireId);
+    }
     // If activity was very low, this was a ghost reply
     const cf = get().campfires.find(c => c.id === campfireId);
     if (cf && cf.ghostMessage) {
@@ -336,15 +435,18 @@ export const useWorldStore = create((set, get) => ({
 
   // === UI STATE ===
   showChat: false, enlargedChat: false, showProfile: null, showCreateModal: false,
-  showSearchPanel: false, showSettings: false, showArchive: false,
+  showSearchPanel: false, showSettings: false, showArchive: false, showTrending: false,
+  showAuth: false,
 
   setShowChat: (show) => set({ showChat: show }),
+  setShowAuth: (show) => set({ showAuth: show }),
   setEnlargedChat: (show) => set({ enlargedChat: show }),
   setShowProfile: (userId) => set({ showProfile: userId }),
   setShowCreateModal: (show) => set({ showCreateModal: show }),
   setShowSearchPanel: (show) => set({ showSearchPanel: show }),
   setShowSettings: (show) => set({ showSettings: show }),
   setShowArchive: (show) => set({ showArchive: show }),
+  setShowTrending: (show) => set({ showTrending: show }),
 
   // === TOASTS ===
   toasts: [],

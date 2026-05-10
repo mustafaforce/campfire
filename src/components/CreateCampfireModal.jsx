@@ -5,6 +5,7 @@ export default function CreateCampfireModal() {
   const { showCreateModal, setShowCreateModal, createCampfire, camera } = useWorldStore();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [visibility, setVisibility] = useState('public'); // 'public' | 'private'
 
   if (!showCreateModal) return null;
 
@@ -17,10 +18,11 @@ export default function CreateCampfireModal() {
     const worldX = camera.x + (window.innerWidth / 2) / camera.zoom;
     const worldY = camera.y + (window.innerHeight / 2) / camera.zoom;
 
-    createCampfire(trimmed, description.trim(), worldX, worldY);
+    createCampfire(trimmed, description.trim(), worldX, worldY, 'classic', visibility);
     setShowCreateModal(false);
     setName('');
     setDescription('');
+    setVisibility('public');
   }
 
   function handleClose() {
@@ -159,6 +161,70 @@ export default function CreateCampfireModal() {
             />
           </div>
 
+          {/* Visibility */}
+          <div style={{ marginBottom: 24 }}>
+            <label
+              style={{
+                display: 'block',
+                fontFamily: 'system-ui, Helvetica Neue, Helvetica, Arial, sans-serif',
+                fontSize: 13,
+                fontWeight: 600,
+                color: '#000000',
+                marginBottom: 10,
+              }}
+            >
+              Visibility
+            </label>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => setVisibility('public')}
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  padding: '14px 16px',
+                  borderRadius: 12,
+                  border: visibility === 'public' ? '2px solid #000000' : '2px solid #e2e2e2',
+                  backgroundColor: visibility === 'public' ? '#f3f3f3' : '#ffffff',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <span style={{ fontSize: 20 }}>🌍</span>
+                <div style={{ textAlign: 'left' }}>
+                  <div style={{ fontFamily: 'system-ui', fontSize: 14, fontWeight: 600, color: '#000000' }}>Public</div>
+                  <div style={{ fontFamily: 'system-ui', fontSize: 11, color: '#8a8a9a' }}>Anyone can join</div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibility('private')}
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  padding: '14px 16px',
+                  borderRadius: 12,
+                  border: visibility === 'private' ? '2px solid #000000' : '2px solid #e2e2e2',
+                  backgroundColor: visibility === 'private' ? '#f3f3f3' : '#ffffff',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <span style={{ fontSize: 20 }}>🔒</span>
+                <div style={{ textAlign: 'left' }}>
+                  <div style={{ fontFamily: 'system-ui', fontSize: 14, fontWeight: 600, color: '#000000' }}>Private</div>
+                  <div style={{ fontFamily: 'system-ui', fontSize: 11, color: '#8a8a9a' }}>Invite only</div>
+                </div>
+              </button>
+            </div>
+          </div>
+
           {/* Preview */}
           <div
             style={{
@@ -212,6 +278,9 @@ export default function CreateCampfireModal() {
               }}
             >
               {name.trim() || 'New Campfire'}
+            </div>
+            <div style={{ fontFamily: 'system-ui', fontSize: 12, color: '#8a8a9a', marginTop: 4 }}>
+              {visibility === 'public' ? '🌍 Public' : '🔒 Private'}
             </div>
           </div>
 

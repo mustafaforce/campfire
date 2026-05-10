@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { useWorldStore } from '../store/worldStore.js';
+import { useWorldStore, getDayNight } from '../store/worldStore.js';
 import { screenToWorld } from '../utils/math.js';
 import {
   drawGround, drawCampfire, drawAmbientGlow, drawParticles, drawAvatars,
@@ -22,7 +22,10 @@ export default function MapCanvas() {
   const zoomCamera = useWorldStore((s) => s.zoomCamera);
   const animateToCampfire = useWorldStore((s) => s.animateToCampfire);
   const setShowProfile = useWorldStore((s) => s.setShowProfile);
+  const createCampfireAtPosition = useWorldStore((s) => s.createCampfireAtPosition);
   const getState = useCallback(() => useWorldStore.getState(), []);
+  const longPressTimer = useRef(null);
+  const longPressPos = useRef(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -51,7 +54,7 @@ export default function MapCanvas() {
       const {
         camera, campfires, users, speechBubbles, showProfile,
         footprintTrails, clusterNames, reactionParticles,
-        getDayNight, weather, fireThemes,
+        weather, fireThemes, unreadCounts,
       } = useWorldStore.getState();
       const { isNight } = getDayNight();
       const w = window.innerWidth;
@@ -83,6 +86,23 @@ export default function MapCanvas() {
         if (sx < -margin || sx > w + margin || sy < -margin || sy > h + margin) continue;
 
         drawCampfire(ctx, sx, sy, cf.activity, camera.zoom, timeSec, cf.name, cf.participants, isNight, cf.ghostMessage, fireThemes[cf.theme || 'classic']);
+
+        // Unread badge
+        const unread = unreadCounts[cf.id] || 0;
+        if (unread > 0 && camera.zoom > 0.3) {
+          const badgeX = sx + 30 * camera.zoom;
+          const badgeY = sy - 50 * camera.zoom;
+          const badgeR = Math.max(10, 12 * camera.zoom);
+          ctx.beginPath();
+          ctx.arc(badgeX, badgeY, badgeR, 0, Math.PI * 2);
+          ctx.fillStyle = '#FF4500';
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `bold ${Math.max(9, 10 * camera.zoom)}px system-ui`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(unread > 99 ? '99+' : String(unread), badgeX, badgeY);
+        }
 
         // Artifacts (pinned messages)
         if (cf.artifacts && cf.artifacts.length > 0 && camera.zoom > 0.6) {
@@ -173,6 +193,19 @@ export default function MapCanvas() {
       lastMouse.current = { x: e.clientX, y: e.clientY };
       dragStart.current = { x: e.clientX, y: e.clientY };
       setCursor('grabbing');
+      // Long-press to create campfire
+      longPressPos.current = { x: e.clientX, y: e.clientY };
+      longPressTimer.current = setTimeout(() => {
+        const dx = e.clientX - longPressPos.current.x;
+        const dy = e.clientY - longPressPos.current.y;
+        if (Math.sqrt(dx * dx + dy * dy) < 10) {
+          const { camera } = useWorldStore.getState();
+          const worldPos = screenToWorld(longPressPos.current.x, longPressPos.current.y, camera, window.innerWidth, window.innerHeight);
+          createCampfireAtPosition(worldPos.x, worldPos.y);
+          isDragging.current = false;
+          setCursor('grab');
+        }
+      }, 800);
     }
     function handleMouseMove(e) {
       if (!isDragging.current) return;
@@ -180,8 +213,14 @@ export default function MapCanvas() {
       const dy = e.clientY - lastMouse.current.y;
       panCamera(-dx, -dy);
       lastMouse.current = { x: e.clientX, y: e.clientY };
+      // Cancel long-press if moved
+      if (longPressTimer.current) {
+        const movedDist = Math.sqrt((e.clientX - longPressPos.current.x) ** 2 + (e.clientY - longPressPos.current.y) ** 2);
+        if (movedDist > 10) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
+      }
     }
     function handleMouseUp(e) {
+      if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
       if (!isDragging.current) return;
       isDragging.current = false;
       setCursor('grab');

@@ -241,6 +241,24 @@ export default function OnboardingScreen() {
             Enter World
           </button>
         </form>
+
+        {/* Guest browsing */}
+        <div style={{ textAlign: 'center', marginTop: 16 }}>
+          <button
+            onClick={() => setUser('Guest', avatarColors[Math.floor(Math.random() * avatarColors.length)])}
+            style={{
+              background: 'none',
+              border: 'none',
+              fontFamily: 'system-ui',
+              fontSize: 14,
+              color: '#8a8a9a',
+              cursor: 'pointer',
+              textDecoration: 'underline',
+            }}
+          >
+            Browse as guest (read-only)
+          </button>
+        </div>
       </div>
     </div>
   );
