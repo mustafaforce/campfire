@@ -1,7 +1,7 @@
 import { useWorldStore } from '../store/worldStore.js';
 
 export default function ProfileCard() {
-  const { showProfile, setShowProfile, campfires, animateToCampfire } = useWorldStore();
+  const { showProfile, setShowProfile, campfires, animateToCampfire, setWhisperMode } = useWorldStore();
 
   if (!showProfile) return null;
 
@@ -145,6 +145,32 @@ export default function ProfileCard() {
             </div>
           </div>
         )}
+
+        {/* Whisper */}
+        <button
+          onClick={() => {
+            setWhisperMode(user);
+            setShowProfile(null);
+          }}
+          style={{
+            width: '100%',
+            background: 'rgba(180, 140, 255, 0.1)',
+            border: '1px solid rgba(180, 140, 255, 0.2)',
+            borderRadius: 999,
+            padding: '12px',
+            fontFamily: 'system-ui',
+            fontSize: 14,
+            fontWeight: 600,
+            color: '#c8b8ff',
+            cursor: 'pointer',
+            marginBottom: 8,
+            transition: 'background 0.15s ease',
+          }}
+          onMouseEnter={(e) => (e.target.style.background = 'rgba(180, 140, 255, 0.2)')}
+          onMouseLeave={(e) => (e.target.style.background = 'rgba(180, 140, 255, 0.1)')}
+        >
+          🤫 Whisper to {user.nickname}
+        </button>
 
         {/* Close */}
         <button

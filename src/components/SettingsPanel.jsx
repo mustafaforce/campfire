@@ -3,7 +3,7 @@ import { useWorldStore } from '../store/worldStore.js';
 import { startFireSound, stopFireSound, isFireSoundPlaying } from '../utils/audio.js';
 
 export default function SettingsPanel() {
-  const { showSettings, setShowSettings, user, updateUser, avatarColors, toggleAudio } = useWorldStore();
+  const { showSettings, setShowSettings, user, updateUser, avatarColors, toggleAudio, availableMoods, setMood } = useWorldStore();
   const [nickname, setNickname] = useState(user?.nickname || '');
   const [color, setColor] = useState(user?.color || avatarColors[0]);
   const [soundOn, setSoundOn] = useState(isFireSoundPlaying());
@@ -174,6 +174,34 @@ export default function SettingsPanel() {
                 />
               ))}
             </div>
+          </div>
+        </div>
+
+        {/* Mood section */}
+        <div style={{ marginBottom: 28 }}>
+          <h3 style={{ margin: '0 0 16px', fontFamily: 'system-ui, Helvetica Neue, Helvetica, Arial, sans-serif', fontSize: 16, fontWeight: 700, color: '#000000' }}>
+            Status Mood
+          </h3>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              onClick={() => setMood(null)}
+              style={{
+                padding: '6px 14px', borderRadius: 999, border: !user?.mood ? '2px solid #000000' : '2px solid transparent',
+                background: !user?.mood ? '#000000' : '#efefef', color: !user?.mood ? '#ffffff' : '#000000',
+                fontFamily: 'system-ui', fontSize: 13, fontWeight: 500, cursor: 'pointer',
+              }}
+            >None</button>
+            {availableMoods.map((m) => (
+              <button
+                key={m}
+                onClick={() => setMood(m)}
+                style={{
+                  padding: '6px 14px', borderRadius: 999, border: user?.mood === m ? '2px solid #000000' : '2px solid transparent',
+                  background: user?.mood === m ? '#000000' : '#efefef', color: user?.mood === m ? '#ffffff' : '#000000',
+                  fontFamily: 'system-ui', fontSize: 13, fontWeight: 500, cursor: 'pointer',
+                }}
+              >{m}</button>
+            ))}
           </div>
         </div>
 

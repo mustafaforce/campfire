@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useWorldStore } from '../store/worldStore.js';
 import { screenToWorld } from '../utils/math.js';
-import { drawGround, drawCampfire, drawAmbientGlow, drawParticles, drawAvatars, drawSpeechBubbles } from '../utils/renderer.js';
+import {
+  drawGround, drawCampfire, drawAmbientGlow, drawParticles, drawAvatars,
+  drawSpeechBubbles, drawFootprints, drawConstellations, drawArtifacts,
+  drawReactionParticles,
+} from '../utils/renderer.js';
 
 export default function MapCanvas() {
   const canvasRef = useRef(null);
-  const animationRef = useRef(null);
+  const animRef = useRef(null);
   const isDragging = useRef(false);
   const lastMouse = useRef({ x: 0, y: 0 });
   const dragStart = useRef({ x: 0, y: 0 });
   const [cursor, setCursor] = useState('grab');
   const particlesRef = useRef([]);
+  const avatarPosRef = useRef([]);
   const pinchStart = useRef({ dist: 0, zoom: 0 });
 
   const panCamera = useWorldStore((s) => s.panCamera);
@@ -19,7 +24,6 @@ export default function MapCanvas() {
   const setShowProfile = useWorldStore((s) => s.setShowProfile);
   const getState = useCallback(() => useWorldStore.getState(), []);
 
-  // Canvas render loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -44,46 +48,60 @@ export default function MapCanvas() {
 
       const state = getState();
       state.updateCameraAnimation(dt);
-      const { camera, campfires, users, speechBubbles, showProfile } = useWorldStore.getState();
+      const {
+        camera, campfires, users, speechBubbles, showProfile,
+        footprintTrails, clusterNames, reactionParticles,
+        getDayNight, weather, fireThemes,
+      } = useWorldStore.getState();
+      const { isNight } = getDayNight();
       const w = window.innerWidth;
       const h = window.innerHeight;
 
       ctx.clearRect(0, 0, w, h);
-      drawGround(ctx, w, h, camera);
+      drawGround(ctx, w, h, camera, isNight, weather);
 
+      // Footprints
+      drawFootprints(ctx, footprintTrails, campfires, camera, w, h);
+
+      // Constellations
+      drawConstellations(ctx, campfires, clusterNames, camera, w, h, camera.zoom);
+
+      // Ambient glow
       const sorted = [...campfires].sort((a, b) => a.activity - b.activity);
       const timeSec = time / 1000;
-
       for (const cf of sorted) {
-        drawAmbientGlow(ctx, cf, camera, w, h, timeSec);
+        drawAmbientGlow(ctx, cf, camera, w, h, timeSec, isNight);
       }
 
-      // Track avatar positions for click detection
       const avatarPositions = [];
 
       for (const cf of sorted) {
-        const screenX = (cf.x - camera.x) * camera.zoom + w / 2;
-        const screenY = (cf.y - camera.y) * camera.zoom + h / 2;
+        const sx = (cf.x - camera.x) * camera.zoom + w / 2;
+        const sy = (cf.y - camera.y) * camera.zoom + h / 2;
 
         const margin = 250;
-        if (screenX < -margin || screenX > w + margin || screenY < -margin || screenY > h + margin) continue;
+        if (sx < -margin || sx > w + margin || sy < -margin || sy > h + margin) continue;
 
-        drawCampfire(ctx, screenX, screenY, cf.activity, camera.zoom, timeSec, cf.name, cf.participants);
+        drawCampfire(ctx, sx, sy, cf.activity, camera.zoom, timeSec, cf.name, cf.participants, isNight, cf.ghostMessage, fireThemes[cf.theme || 'classic']);
 
-        // Draw avatars
+        // Artifacts (pinned messages)
+        if (cf.artifacts && cf.artifacts.length > 0 && camera.zoom > 0.6) {
+          drawArtifacts(ctx, sx, sy, cf.artifacts, camera.zoom, timeSec);
+        }
+
+        // Avatars
         if (camera.zoom > 0.5 && cf.userIds) {
           const userList = cf.userIds.map((uid) => users.find((u) => u.id === uid)).filter(Boolean);
-          drawAvatars(ctx, screenX, screenY, userList, camera.zoom, timeSec, showProfile);
+          drawAvatars(ctx, sx, sy, userList, camera.zoom, timeSec, showProfile);
 
-          // Store positions for click detection
           const count = userList.length;
           const radius = 65 * camera.zoom;
           const avatarSize = 14 * camera.zoom;
           for (let i = 0; i < count; i++) {
             const angle = (i / Math.max(count, 1)) * Math.PI * 2 - Math.PI / 2;
             avatarPositions.push({
-              x: screenX + Math.cos(angle) * radius,
-              y: screenY + Math.sin(angle) * radius,
+              x: sx + Math.cos(angle) * radius,
+              y: sy + Math.sin(angle) * radius,
               radius: avatarSize + 4,
               userId: userList[i].id,
               user: userList[i],
@@ -91,23 +109,25 @@ export default function MapCanvas() {
             });
           }
 
-          // Draw speech bubbles
           const cfBubbles = speechBubbles.filter((b) => b.campfireId === cf.id);
-          drawSpeechBubbles(ctx, screenX, screenY, userList, cfBubbles, camera.zoom);
+          drawSpeechBubbles(ctx, sx, sy, userList, cfBubbles, camera.zoom);
         }
       }
 
-      // Update particles
-      updateParticles(dt, campfires);
+      // Reaction particles
+      drawReactionParticles(ctx, reactionParticles, camera, w, h);
+
+      // Weather wind pushes ember particles
+      const windStrength = weather.type === 'wind' ? 40 * weather.intensity : weather.type === 'rain' ? 10 * weather.intensity : 0;
+
+      updateParticles(dt, campfires, windStrength);
       drawParticles(ctx, particlesRef.current, camera, w, h);
 
-      // Store avatar positions on canvas element for click handler
-      canvas._avatarPositions = avatarPositions;
-
-      animationRef.current = requestAnimationFrame(render);
+      avatarPosRef.current = avatarPositions;
+      animRef.current = requestAnimationFrame(render);
     }
 
-    function updateParticles(dt, campfires) {
+    function updateParticles(dt, campfires, windX) {
       const particles = particlesRef.current;
       for (const cf of campfires) {
         const spawnRate = cf.activity * 12;
@@ -118,7 +138,7 @@ export default function MapCanvas() {
           particles.push({
             x: cf.x + Math.cos(angle) * dist,
             y: cf.y + Math.sin(angle) * dist * 0.5,
-            vx: (Math.random() - 0.5) * 15,
+            vx: (Math.random() - 0.5) * 15 + windX,
             vy: -40 - Math.random() * 60,
             life: 1,
             decay: 0.4 + Math.random() * 0.6,
@@ -129,7 +149,7 @@ export default function MapCanvas() {
       }
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.x += p.vx * dt;
+        p.x += p.vx * dt + windX * dt;
         p.y += p.vy * dt;
         p.vx *= 0.98;
         p.vy += 15 * dt;
@@ -139,11 +159,8 @@ export default function MapCanvas() {
       if (particles.length > 500) particles.splice(0, particles.length - 500);
     }
 
-    animationRef.current = requestAnimationFrame(render);
-    return () => {
-      cancelAnimationFrame(animationRef.current);
-      window.removeEventListener('resize', resize);
-    };
+    animRef.current = requestAnimationFrame(render);
+    return () => { cancelAnimationFrame(animRef.current); window.removeEventListener('resize', resize); };
   }, [getState]);
 
   // Mouse/Touch handlers
@@ -157,7 +174,6 @@ export default function MapCanvas() {
       dragStart.current = { x: e.clientX, y: e.clientY };
       setCursor('grabbing');
     }
-
     function handleMouseMove(e) {
       if (!isDragging.current) return;
       const dx = e.clientX - lastMouse.current.x;
@@ -165,49 +181,37 @@ export default function MapCanvas() {
       panCamera(-dx, -dy);
       lastMouse.current = { x: e.clientX, y: e.clientY };
     }
-
     function handleMouseUp(e) {
       if (!isDragging.current) return;
       isDragging.current = false;
       setCursor('grab');
       const dx = e.clientX - dragStart.current.x;
       const dy = e.clientY - dragStart.current.y;
-      if (Math.sqrt(dx * dx + dy * dy) < 5) {
-        handleCanvasClick(e.clientX, e.clientY);
-      }
+      if (Math.sqrt(dx * dx + dy * dy) < 5) handleCanvasClick(e.clientX, e.clientY);
     }
-
     function handleWheel(e) {
       e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.1 : 0.9;
-      zoomCamera(factor, e.clientX, e.clientY);
+      zoomCamera(e.deltaY < 0 ? 1.1 : 0.9, e.clientX, e.clientY);
     }
-
     function handleCanvasClick(clientX, clientY) {
       const { camera, campfires } = useWorldStore.getState();
-
-      // Check avatar clicks first
-      const avatars = canvas._avatarPositions || [];
+      const avatars = avatarPosRef.current || [];
       for (const av of avatars) {
-        const dist = Math.sqrt((clientX - av.x) ** 2 + (clientY - av.y) ** 2);
-        if (dist < av.radius) {
+        if (Math.sqrt((clientX - av.x) ** 2 + (clientY - av.y) ** 2) < av.radius) {
           setShowProfile(av.user);
           return;
         }
       }
-
       const worldPos = screenToWorld(clientX, clientY, camera, window.innerWidth, window.innerHeight);
       for (const cf of campfires) {
-        const dx = worldPos.x - cf.x;
-        const dy = worldPos.y - cf.y;
-        if (Math.sqrt(dx * dx + dy * dy) < 120 / camera.zoom) {
+        if (Math.sqrt((worldPos.x - cf.x) ** 2 + (worldPos.y - cf.y) ** 2) < 120 / camera.zoom) {
           animateToCampfire(cf.id);
           return;
         }
       }
     }
 
-    // Touch support
+    // Touch
     function handleTouchStart(e) {
       if (e.touches.length === 1) {
         isDragging.current = true;
@@ -220,7 +224,6 @@ export default function MapCanvas() {
         pinchStart.current = { dist: Math.sqrt(dx * dx + dy * dy), zoom: useWorldStore.getState().camera.zoom };
       }
     }
-
     function handleTouchMove(e) {
       e.preventDefault();
       if (e.touches.length === 1 && isDragging.current) {
@@ -239,14 +242,11 @@ export default function MapCanvas() {
         useWorldStore.getState().zoomCamera(newZoom / useWorldStore.getState().camera.zoom, centerX, centerY);
       }
     }
-
     function handleTouchEnd(e) {
       if (e.changedTouches.length === 1 && isDragging.current) {
         isDragging.current = false;
         const t = e.changedTouches[0];
-        const dx = t.clientX - dragStart.current.x;
-        const dy = t.clientY - dragStart.current.y;
-        if (Math.sqrt(dx * dx + dy * dy) < 10) {
+        if (Math.sqrt((t.clientX - dragStart.current.x) ** 2 + (t.clientY - dragStart.current.y) ** 2) < 10) {
           handleCanvasClick(t.clientX, t.clientY);
         }
       }
@@ -259,7 +259,6 @@ export default function MapCanvas() {
     canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
     canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
     canvas.addEventListener('touchend', handleTouchEnd);
-
     return () => {
       canvas.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mousemove', handleMouseMove);
@@ -275,14 +274,8 @@ export default function MapCanvas() {
     <canvas
       ref={canvasRef}
       style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        width: '100%',
-        height: '100%',
-        cursor: cursor,
-        zIndex: 1,
-        touchAction: 'none',
+        position: 'fixed', top: 0, left: 0, width: '100%', height: '100%',
+        cursor: cursor, zIndex: 1, touchAction: 'none',
       }}
     />
   );

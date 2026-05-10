@@ -65,14 +65,19 @@ campfire/
     ├── App.css
     ├── index.css
     ├── components/
-    │   ├── MapCanvas.jsx           # Canvas renderer: world, campfires, particles
-    │   ├── ChatPanel.jsx           # Mini + enlarged chat UI
+    │   ├── MapCanvas.jsx           # Canvas: world, campfires, particles, avatars, artifacts
+    │   ├── ChatPanel.jsx           # Mini + enlarged chat with reactions, pins, rituals
     │   ├── Controls.jsx            # Zoom buttons, zoom level indicator
     │   ├── OnboardingScreen.jsx    # Landing: nickname + color picker
     │   ├── CreateCampfireModal.jsx # Create new campfire form
     │   ├── SearchPanel.jsx         # Slide-in search/discover panel
-    │   ├── SettingsPanel.jsx       # User settings modal
-    │   └── ToastNotifications.jsx  # Top-right toast stack
+    │   ├── SettingsPanel.jsx       # User settings + audio toggle
+    │   ├── ToastNotifications.jsx  # Top-right toast stack
+    │   ├── ProfileCard.jsx         # Avatar click overlay
+    │   ├── FireArchive.jsx         # Dead fire logs + rekindle
+    │   ├── ReactionPicker.jsx      # Emoji reactions on messages
+    │   ├── RitualModePanel.jsx     # Story Circle / Spark Round
+    │   └── WhisperIndicator.jsx    # Whisper mode bar
     ├── store/
     │   └── worldStore.js           # Global state: camera, campfires, UI, user, toasts
     └── utils/
@@ -111,6 +116,20 @@ campfire/
 - [ ] Multiple rooms/worlds
 - [x] Fire archive / history
 - [x] Mobile layout
+
+### Phase 4 — Frontend Features (High Impact) ✅
+- [x] **Spectator mode** — zoom in to join, zoom out to lurk (messages appear when zoomed in)
+- [x] **Campfire reactions** — click `+` on any message to throw 🔥❤️💯 etc., emoji particles fly up
+- [x] **Day/night cycle** — world darkens based on real-time clock, fires glow brighter at night, stars appear
+- [x] **Footprints** — trail lines with animated dots between popular campfires show user traffic
+- [x] **Campfire artifacts** — 📌 pin best messages as floating artifacts above the fire, visible to all
+- [x] **Fire merging** — click "Merge" on nearby fire in sidebar to combine conversations
+- [x] **Constellations** — cluster names (Town Square, West End) connected by dashed lines, visible from far zoom
+- [x] **Whisper indicator** — UI bar at bottom when whispering, shown via `WhisperIndicator` component
+- [x] **Weather system** — rain streaks on ground + wind pushes ember particles; random toggle on scroll
+- [x] **Firekeeper XP** — 10XP for creating fire, 5XP for rekindling, 2XP per message, shown in header badge
+- [x] **Ghost fires** — fires with `ghostMessage` appear faded with "was here" label; reply revives them
+- [x] **Campfire rituals** — Story Circle (one speaker at a time) + Spark Round (simultaneous reveal)
 
 ---
 
