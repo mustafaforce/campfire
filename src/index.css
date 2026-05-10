@@ -11,81 +11,95 @@ html, body, #root {
   font-family: system-ui, Helvetica Neue, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 body {
   background-color: #0a0a12;
   color: #ffffff;
+  overscroll-behavior: none;
 }
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 5px;
 }
-
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
-  background: #e2e2e2;
+  background: rgba(255,255,255,0.15);
   border-radius: 3px;
 }
-
 ::-webkit-scrollbar-thumb:hover {
-  background: #afafaf;
+  background: rgba(255,255,255,0.25);
 }
 
 /* Selection */
 ::selection {
-  background-color: #000000;
+  background-color: rgba(255, 140, 0, 0.3);
   color: #ffffff;
 }
 
-/* Glow pulse animation for campfire ambient light */
+/* Glow pulse animation */
 @keyframes pulse-glow {
-  0%, 100% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: translate(-50%, -50%) scale(1.15);
-    opacity: 0.8;
-  }
+  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  50% { transform: translate(-50%, -50%) scale(1.15); opacity: 0.8; }
 }
 
-/* Fire flicker animation */
+/* Fire flicker */
 @keyframes fire-flicker {
-  0%, 100% {
-    filter: brightness(1);
-  }
-  25% {
-    filter: brightness(1.1);
-  }
-  50% {
-    filter: brightness(0.95);
-  }
-  75% {
-    filter: brightness(1.05);
-  }
+  0%, 100% { filter: brightness(1); }
+  25% { filter: brightness(1.1); }
+  50% { filter: brightness(0.95); }
+  75% { filter: brightness(1.05); }
 }
 
-/* Subtle float animation for labels */
+/* Float */
 @keyframes float {
-  0%, 100% {
-    transform: translateX(-50%) translateY(0);
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-3px); }
+}
+
+/* Twinkle */
+@keyframes twinkle {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+  header {
+    padding: 0 12px !important;
   }
-  50% {
-    transform: translateX(-50%) translateY(-3px);
+  header h1 {
+    font-size: 16px !important;
+  }
+  header nav button {
+    padding: 6px 12px !important;
+    font-size: 12px !important;
   }
 }
 
-/* Star twinkle */
-@keyframes twinkle {
-  0%, 100% {
-    opacity: 0.3;
+@media (max-width: 600px) {
+  /* Mini chat panel full width on mobile */
+  .chat-panel-mini {
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    width: auto !important;
   }
-  50% {
-    opacity: 1;
+  
+  /* Enlarged chat single column on mobile */
+  .chat-panel-enlarged {
+    flex-direction: column !important;
+  }
+  .chat-panel-enlarged > div:first-child {
+    width: 100% !important;
+    height: auto !important;
+    max-height: 35vh;
+    border-right: none !important;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
   }
 }

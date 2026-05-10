@@ -65,23 +65,19 @@ campfire/
     ├── App.css
     ├── index.css
     ├── components/
-    │   ├── MapCanvas.jsx         # Canvas renderer for the world
-    │   ├── Campfire.jsx          # Single campfire entity (flame animation)
-    │   ├── Avatar.jsx            # Player avatar on the map
-    │   ├── ChatBubble.jsx        # Speech bubble above avatar
-    │   ├── ChatPanel.jsx         # Full chat UI when zoomed in
-    │   ├── ProfileCard.jsx       # User profile overlay
-    │   └── Controls.jsx          # Zoom buttons, minimap toggle, etc.
-    ├── hooks/
-    │   ├── useCamera.js          # Pan/zoom state and controls
-    │   ├── useWebSocket.js       # WebSocket connection + message handling
-    │   └── useCampfireData.js    # Fetch/subscribe to campfire topics
+    │   ├── MapCanvas.jsx           # Canvas renderer: world, campfires, particles
+    │   ├── ChatPanel.jsx           # Mini + enlarged chat UI
+    │   ├── Controls.jsx            # Zoom buttons, zoom level indicator
+    │   ├── OnboardingScreen.jsx    # Landing: nickname + color picker
+    │   ├── CreateCampfireModal.jsx # Create new campfire form
+    │   ├── SearchPanel.jsx         # Slide-in search/discover panel
+    │   ├── SettingsPanel.jsx       # User settings modal
+    │   └── ToastNotifications.jsx  # Top-right toast stack
     ├── store/
-    │   ├── worldStore.js         # Global state: camera, selected fire, users
-    │   └── chatStore.js          # Per-campfire message state
+    │   └── worldStore.js           # Global state: camera, campfires, UI, user, toasts
     └── utils/
-        ├── renderer.js           # Canvas drawing helpers (flame, smoke, ground)
-        └── math.js               # Isometric projection, easing, interpolation
+        ├── renderer.js             # Canvas drawing: flames, glow, stars, terrain
+        └── math.js                 # Coordinate transforms, lerp, easing
 ```
 
 ---
@@ -89,24 +85,144 @@ campfire/
 ## Phase Plan
 
 ### Phase 1 — Foundation
-- [ ] Set up Vite + React 19 project
-- [ ] Canvas renderer with pan/zoom (2D top-down, isometric optional)
-- [ ] Render static campfires on the map (position, size, glow)
-- [ ] Smooth zoom-to-fire animation
-- [ ] Basic chat panel when zoomed in
+- [x] Set up Vite + React 19 project
+- [x] Canvas renderer with pan/zoom (2D top-down, isometric optional)
+- [x] Render static campfires on the map (position, size, glow)
+- [x] Smooth zoom-to-fire animation
+- [x] Basic chat panel when zoomed in
 
 ### Phase 2 — Social
-- [ ] Avatars rendered around campfires
+- [x] Avatars rendered around campfires
 - [ ] Real-time messaging via WebSocket
-- [ ] Speech bubbles above avatars
-- [ ] Flame animation (size/color based on activity)
+- [x] Speech bubbles above avatars
+- [x] Flame animation (size/color based on activity)
+- [x] Onboarding / nickname + color picker
+- [x] Create new campfire modal
+- [x] Search / discover panel
+- [x] Settings panel
+- [x] Notification toast system
+- [x] Enlarged chat view
+- [x] Profile cards on avatar click
 
 ### Phase 3 — Polish
-- [ ] Profile cards on avatar click
-- [ ] Dying fire animation + sparks
-- [ ] Landscape details (trees, rocks, paths)
-- [ ] Ambient sound (crackling fire, night ambience)
+- [x] Dying fire animation + sparks
+- [x] Landscape details (stars, terrain contours)
+- [x] Ambient sound (crackling fire, night ambience)
 - [ ] Multiple rooms/worlds
+- [x] Fire archive / history
+- [x] Mobile layout
+
+---
+
+## Screens & Views
+
+### 1. Landing / Onboarding ✅
+
+| Element | Detail |
+|---------|--------|
+| Purpose | First-time entry — pick nickname, optional avatar color |
+| Layout | Centered card over dimmed world preview (fires flickering behind) |
+| Flow | Enter nickname → pick color → "Enter World" button → drops into map view |
+| Persist | Nickname + color saved to localStorage |
+
+### 2. Map View (World) ✅
+
+| Element | Detail |
+|---------|--------|
+| Purpose | Main exploration screen — see all active campfires |
+| Layout | Full-viewport canvas, fires rendered as glowing dots/clusters |
+| Controls | Pan (drag), Zoom (scroll/pinch), mini-map toggle (corner) |
+| HUD | Top-left: nickname badge. Top-right: create fire button, search icon. Bottom: zoom indicator |
+| Interaction | Click fire → zoom-in transition. Click empty → stays in map. Long-press empty → create fire here |
+
+### 3. Campfire View (Zoomed In) ✅
+
+| Element | Detail |
+|---------|--------|
+| Purpose | Active conversation around one fire |
+| Layout | Canvas center: fire + avatars in circle. Right panel: chat messages. Bottom: input bar |
+| Participants | Avatars rendered around fire. Glow ring = speaking recently. Click avatar → profile card |
+| Chat | Messages stream in panel. Optional speech bubbles above avatars (toggle) |
+| Controls | "Leave fire" button (top-left), mute toggle, emoji picker |
+| Back | Click outside fire circle or press Escape → zoom back to map |
+
+### 4. Create Campfire Modal ✅
+
+| Element | Detail |
+|---------|--------|
+| Trigger | "+" button in HUD or long-press empty ground |
+| Fields | Topic name (required), description (optional), max participants (default: unlimited) |
+| Preview | Live flame preview showing how fire will look |
+| Submit | Creates fire at chosen map position, auto-zooms creator into it |
+
+### 5. Search / Discover Panel ✅
+
+| Element | Detail |
+|---------|--------|
+| Trigger | Search icon in HUD |
+| Layout | Slide-in panel from right side |
+| Features | Text search by topic name. Filter: active/dying/all. Sort: hottest/newest/nearest |
+| Result items | Fire name, participant count, activity indicator (flame icon size) |
+| Action | Click result → camera pans + zooms to that fire |
+
+### 6. Profile Card (Overlay)
+
+| Element | Detail |
+|---------|--------|
+| Trigger | Click avatar in campfire view |
+| Layout | Floating card near clicked avatar |
+| Content | Nickname, color swatch, fires currently joined (clickable links), "joined N minutes ago" |
+| Actions | "Follow to fire" (jump to another fire they're at) |
+
+### 7. Settings Panel ✅
+
+| Element | Detail |
+|---------|--------|
+| Trigger | Gear icon (accessible from nickname badge or menu) |
+| Sections | Display: nickname edit, color change. Audio: toggle ambient sounds, notification sounds. Accessibility: reduce motion, high contrast fires |
+| Layout | Full-screen overlay or slide-in drawer |
+
+### 8. Notification Toast System ✅
+
+| Element | Detail |
+|---------|--------|
+| Purpose | Alert user to events without leaving current view |
+| Events | Fire you were in got active again, someone mentioned your name, fire dying warning |
+| Layout | Top-right toast stack, auto-dismiss after 5s |
+| Action | Click toast → navigate to relevant fire |
+
+### 9. Fire Archive / History
+
+| Element | Detail |
+|---------|--------|
+| Purpose | Browse dead/archived campfires and their chat logs |
+| Trigger | "History" tab in search panel or dedicated icon |
+| Layout | List view with fire name, topic, last active time, message count |
+| Action | Click → read-only chat log view. "Rekindle" button to restart fire |
+
+### 10. Enlarged Chat View ✅
+
+| Element | Detail |
+|---------|--------|
+| Purpose | Expand mini chat panel into full-screen focused conversation mode |
+| Trigger | "Expand" icon (↗) on mini chat panel in campfire view |
+| Layout | Two-column: Left — topic name + description header, participant list below. Right — full chat messages stream + input bar at bottom |
+| Header | Fire topic name large + flame icon animating. Description subtitle. Participant count badge |
+| Chat area | Full-height scrollable messages. Timestamps visible. Sender nickname + color dot per message |
+| Participants sidebar | Avatars stacked vertically with online indicator. Click → profile card |
+| Controls | "Minimize" button (↙) → back to campfire view with mini chat. "Leave fire" button. Emoji picker. Attach/media button (future) |
+| Transition | Smooth scale-up animation from mini panel position to full screen |
+| Keyboard | Enter to send. Shift+Enter for newline. Escape to minimize back |
+| Mobile | Takes full viewport. Topic name in top bar. Participants accessible via swipe-right drawer |
+
+### 11. Mobile Layout
+
+| Element | Detail |
+|---------|--------|
+| Map view | Full-screen canvas, tap fire to zoom. Bottom sheet for HUD controls |
+| Campfire view | Fire + avatars top half, chat panel bottom half (scrollable) |
+| Create | Bottom sheet modal instead of centered card |
+| Navigation | Swipe down from fire → return to map. Tab bar: Map / Search / Settings |
 
 ---
 

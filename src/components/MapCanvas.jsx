@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useWorldStore } from '../store/worldStore.js';
 import { screenToWorld } from '../utils/math.js';
-import { drawGround, drawCampfire, drawAmbientGlow, drawParticles } from '../utils/renderer.js';
+import { drawGround, drawCampfire, drawAmbientGlow, drawParticles, drawAvatars, drawSpeechBubbles } from '../utils/renderer.js';
 
 export default function MapCanvas() {
   const canvasRef = useRef(null);
@@ -11,19 +11,18 @@ export default function MapCanvas() {
   const dragStart = useRef({ x: 0, y: 0 });
   const [cursor, setCursor] = useState('grab');
   const particlesRef = useRef([]);
+  const pinchStart = useRef({ dist: 0, zoom: 0 });
 
-  // Get store actions (stable references)
   const panCamera = useWorldStore((s) => s.panCamera);
   const zoomCamera = useWorldStore((s) => s.zoomCamera);
   const animateToCampfire = useWorldStore((s) => s.animateToCampfire);
-
-  // Read state directly from store inside animation loop to avoid React re-renders
+  const setShowProfile = useWorldStore((s) => s.setShowProfile);
   const getState = useCallback(() => useWorldStore.getState(), []);
 
+  // Canvas render loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-
     const ctx = canvas.getContext('2d');
     let lastTime = performance.now();
 
@@ -44,72 +43,75 @@ export default function MapCanvas() {
       lastTime = time;
 
       const state = getState();
-
-      // Update camera animation
       state.updateCameraAnimation(dt);
+      const { camera, campfires, users, speechBubbles, showProfile } = useWorldStore.getState();
+      const w = window.innerWidth;
+      const h = window.innerHeight;
 
-      // Get fresh state after animation update
-      const { camera, campfires } = useWorldStore.getState();
+      ctx.clearRect(0, 0, w, h);
+      drawGround(ctx, w, h, camera);
 
-      // Clear
-      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-
-      // Draw ground
-      drawGround(ctx, window.innerWidth, window.innerHeight, camera);
-
-      // Sort campfires by activity (draw less active first)
-      const sortedCampfires = [...campfires].sort((a, b) => a.activity - b.activity);
-
+      const sorted = [...campfires].sort((a, b) => a.activity - b.activity);
       const timeSec = time / 1000;
 
-      // Draw ambient glow for each campfire first (behind flames)
-      for (const campfire of sortedCampfires) {
-        drawAmbientGlow(ctx, campfire, camera, window.innerWidth, window.innerHeight, timeSec);
+      for (const cf of sorted) {
+        drawAmbientGlow(ctx, cf, camera, w, h, timeSec);
       }
 
-      // Draw campfires
-      for (const campfire of sortedCampfires) {
-        const screenX = (campfire.x - camera.x) * camera.zoom + window.innerWidth / 2;
-        const screenY = (campfire.y - camera.y) * camera.zoom + window.innerHeight / 2;
+      // Track avatar positions for click detection
+      const avatarPositions = [];
 
-        // Skip if off-screen
-        const margin = 200;
-        if (
-          screenX < -margin ||
-          screenX > window.innerWidth + margin ||
-          screenY < -margin ||
-          screenY > window.innerHeight + margin
-        ) {
-          continue;
+      for (const cf of sorted) {
+        const screenX = (cf.x - camera.x) * camera.zoom + w / 2;
+        const screenY = (cf.y - camera.y) * camera.zoom + h / 2;
+
+        const margin = 250;
+        if (screenX < -margin || screenX > w + margin || screenY < -margin || screenY > h + margin) continue;
+
+        drawCampfire(ctx, screenX, screenY, cf.activity, camera.zoom, timeSec, cf.name, cf.participants);
+
+        // Draw avatars
+        if (camera.zoom > 0.5 && cf.userIds) {
+          const userList = cf.userIds.map((uid) => users.find((u) => u.id === uid)).filter(Boolean);
+          drawAvatars(ctx, screenX, screenY, userList, camera.zoom, timeSec, showProfile);
+
+          // Store positions for click detection
+          const count = userList.length;
+          const radius = 65 * camera.zoom;
+          const avatarSize = 14 * camera.zoom;
+          for (let i = 0; i < count; i++) {
+            const angle = (i / Math.max(count, 1)) * Math.PI * 2 - Math.PI / 2;
+            avatarPositions.push({
+              x: screenX + Math.cos(angle) * radius,
+              y: screenY + Math.sin(angle) * radius,
+              radius: avatarSize + 4,
+              userId: userList[i].id,
+              user: userList[i],
+              campfireId: cf.id,
+            });
+          }
+
+          // Draw speech bubbles
+          const cfBubbles = speechBubbles.filter((b) => b.campfireId === cf.id);
+          drawSpeechBubbles(ctx, screenX, screenY, userList, cfBubbles, camera.zoom);
         }
-
-        drawCampfire(
-          ctx,
-          screenX,
-          screenY,
-          campfire.activity,
-          camera.zoom,
-          timeSec,
-          campfire.name,
-          campfire.participants
-        );
       }
 
-      // Update and draw particles
+      // Update particles
       updateParticles(dt, campfires);
-      drawParticles(ctx, particlesRef.current, camera, window.innerWidth, window.innerHeight);
+      drawParticles(ctx, particlesRef.current, camera, w, h);
+
+      // Store avatar positions on canvas element for click handler
+      canvas._avatarPositions = avatarPositions;
 
       animationRef.current = requestAnimationFrame(render);
     }
 
     function updateParticles(dt, campfires) {
       const particles = particlesRef.current;
-
-      // Spawn new particles from active campfires
       for (const cf of campfires) {
         const spawnRate = cf.activity * 12;
         const spawnCount = Math.floor(spawnRate * dt + Math.random());
-
         for (let i = 0; i < spawnCount; i++) {
           const angle = Math.random() * Math.PI * 2;
           const dist = 15 + Math.random() * 25;
@@ -122,12 +124,9 @@ export default function MapCanvas() {
             decay: 0.4 + Math.random() * 0.6,
             size: 1.5 + Math.random() * 2.5,
             hue: 10 + Math.random() * 40,
-            campfireId: cf.id,
           });
         }
       }
-
-      // Update existing particles
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx * dt;
@@ -135,20 +134,12 @@ export default function MapCanvas() {
         p.vx *= 0.98;
         p.vy += 15 * dt;
         p.life -= p.decay * dt;
-
-        if (p.life <= 0) {
-          particles.splice(i, 1);
-        }
+        if (p.life <= 0) particles.splice(i, 1);
       }
-
-      // Limit total particles for performance
-      if (particles.length > 500) {
-        particles.splice(0, particles.length - 500);
-      }
+      if (particles.length > 500) particles.splice(0, particles.length - 500);
     }
 
     animationRef.current = requestAnimationFrame(render);
-
     return () => {
       cancelAnimationFrame(animationRef.current);
       window.removeEventListener('resize', resize);
@@ -179,8 +170,6 @@ export default function MapCanvas() {
       if (!isDragging.current) return;
       isDragging.current = false;
       setCursor('grab');
-
-      // Check if it was a click (minimal movement)
       const dx = e.clientX - dragStart.current.x;
       const dy = e.clientY - dragStart.current.y;
       if (Math.sqrt(dx * dx + dy * dy) < 5) {
@@ -197,21 +186,68 @@ export default function MapCanvas() {
     function handleCanvasClick(clientX, clientY) {
       const { camera, campfires } = useWorldStore.getState();
 
-      const clickX = clientX;
-      const clickY = clientY;
-
-      // Check if clicked on a campfire
-      const worldPos = screenToWorld(clickX, clickY, camera, window.innerWidth, window.innerHeight);
-
-      for (const campfire of campfires) {
-        const dx = worldPos.x - campfire.x;
-        const dy = worldPos.y - campfire.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const hitRadius = 120 / camera.zoom;
-
-        if (dist < hitRadius) {
-          animateToCampfire(campfire.id);
+      // Check avatar clicks first
+      const avatars = canvas._avatarPositions || [];
+      for (const av of avatars) {
+        const dist = Math.sqrt((clientX - av.x) ** 2 + (clientY - av.y) ** 2);
+        if (dist < av.radius) {
+          setShowProfile(av.user);
           return;
+        }
+      }
+
+      const worldPos = screenToWorld(clientX, clientY, camera, window.innerWidth, window.innerHeight);
+      for (const cf of campfires) {
+        const dx = worldPos.x - cf.x;
+        const dy = worldPos.y - cf.y;
+        if (Math.sqrt(dx * dx + dy * dy) < 120 / camera.zoom) {
+          animateToCampfire(cf.id);
+          return;
+        }
+      }
+    }
+
+    // Touch support
+    function handleTouchStart(e) {
+      if (e.touches.length === 1) {
+        isDragging.current = true;
+        lastMouse.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        dragStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      } else if (e.touches.length === 2) {
+        isDragging.current = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchStart.current = { dist: Math.sqrt(dx * dx + dy * dy), zoom: useWorldStore.getState().camera.zoom };
+      }
+    }
+
+    function handleTouchMove(e) {
+      e.preventDefault();
+      if (e.touches.length === 1 && isDragging.current) {
+        const dx = e.touches[0].clientX - lastMouse.current.x;
+        const dy = e.touches[0].clientY - lastMouse.current.y;
+        panCamera(-dx, -dy);
+        lastMouse.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      } else if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const factor = dist / pinchStart.current.dist;
+        const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        const newZoom = Math.max(0.1, Math.min(3, pinchStart.current.zoom * factor));
+        useWorldStore.getState().zoomCamera(newZoom / useWorldStore.getState().camera.zoom, centerX, centerY);
+      }
+    }
+
+    function handleTouchEnd(e) {
+      if (e.changedTouches.length === 1 && isDragging.current) {
+        isDragging.current = false;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - dragStart.current.x;
+        const dy = t.clientY - dragStart.current.y;
+        if (Math.sqrt(dx * dx + dy * dy) < 10) {
+          handleCanvasClick(t.clientX, t.clientY);
         }
       }
     }
@@ -220,14 +256,20 @@ export default function MapCanvas() {
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
     canvas.addEventListener('wheel', handleWheel, { passive: false });
+    canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+    canvas.addEventListener('touchend', handleTouchEnd);
 
     return () => {
       canvas.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
       canvas.removeEventListener('wheel', handleWheel);
+      canvas.removeEventListener('touchstart', handleTouchStart);
+      canvas.removeEventListener('touchmove', handleTouchMove);
+      canvas.removeEventListener('touchend', handleTouchEnd);
     };
-  }, [panCamera, zoomCamera, animateToCampfire]);
+  }, [panCamera, zoomCamera, animateToCampfire, setShowProfile]);
 
   return (
     <canvas
@@ -240,6 +282,7 @@ export default function MapCanvas() {
         height: '100%',
         cursor: cursor,
         zIndex: 1,
+        touchAction: 'none',
       }}
     />
   );
