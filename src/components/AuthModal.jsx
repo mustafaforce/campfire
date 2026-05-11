@@ -1,9 +1,18 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useWorldStore } from '../store/worldStore.js';
 
 export default function AuthModal() {
   const { showAuth, setShowAuth, user, signIn, signUp, signOut, avatarColors } = useWorldStore();
   const [mode, setMode] = useState('signIn');
+
+  // OnboardingScreen sets this hint when user picks "Create Account"
+  useEffect(() => {
+    if (showAuth) {
+      const hint = sessionStorage.getItem('campfire-auth-mode');
+      if (hint === 'signUp') setMode('signUp');
+      sessionStorage.removeItem('campfire-auth-mode');
+    }
+  }, [showAuth]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [nickname, setNickname] = useState('');
@@ -19,29 +28,36 @@ export default function AuthModal() {
     setMode('signIn');
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     setError('');
 
     if (!email.trim() || !email.includes('@')) { setError('Please enter a valid email'); return; }
-    if (!password.trim() || password.length < 4) { setError('Password must be at least 4 characters'); return; }
+    // Backend requires min 8; keep frontend stricter than 4 to avoid round-trip rejection
+    if (!password.trim() || password.length < 8) { setError('Password must be at least 8 characters'); return; }
 
     setLoading(true);
-    setTimeout(() => {
+    try {
+      let ok;
       if (mode === 'signUp') {
-        if (!nickname.trim() || nickname.trim().length < 2) { setError('Nickname must be at least 2 characters'); setLoading(false); return; }
-        signUp(email.trim(), password, nickname.trim(), color);
-      } else {
-        const result = signIn(email.trim(), password);
-        if (!result) {
-          setError('Wrong email or password. Try signing up.');
+        if (!nickname.trim() || nickname.trim().length < 2) {
+          setError('Nickname must be at least 2 characters');
           setLoading(false);
           return;
         }
+        ok = await signUp(email.trim(), password, nickname.trim(), color);
+      } else {
+        ok = await signIn(email.trim(), password);
       }
-      setLoading(false);
+      if (!ok) {
+        setError(mode === 'signIn' ? 'Wrong email or password.' : 'Sign-up failed.');
+        setLoading(false);
+        return;
+      }
       handleClose();
-    }, 600);
+    } finally {
+      setLoading(false);
+    }
   }
 
   const isSignedIn = user && user.email;

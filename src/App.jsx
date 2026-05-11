@@ -184,6 +184,10 @@ function App() {
   const { showChat } = useWorldStore();
   useEffect(() => {
     useWorldStore.getState().startWeatherCycle();
+    // Validate stored JWT and refresh user from backend
+    useWorldStore.getState().hydrateUserFromToken();
+    // Load real campfires from backend (replaces mock data)
+    useWorldStore.getState().loadCampfires();
   }, []);
 
   return (

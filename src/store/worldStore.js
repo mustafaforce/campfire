@@ -1,5 +1,85 @@
 import { create } from 'zustand';
 import { latLngToWorld, worldToLatLng } from '../utils/worldMap.js';
+import * as authApi from '../api/auth.js';
+import * as campfiresApi from '../api/campfires.js';
+import * as messagesApi from '../api/messages.js';
+import * as usersApi from '../api/users.js';
+import { getToken } from '../api/client.js';
+import { socket } from '../api/ws.js';
+
+// Apply a reaction toggle for a given user to the reactions array.
+// `add=true` adds the userId; `add=false` removes them. Drops empty emoji buckets.
+function applyReactionToggle(reactions, emoji, userId, add) {
+  const idx = reactions.findIndex(r => r.emoji === emoji);
+  if (add) {
+    if (idx === -1) return [...reactions, { emoji, users: [userId] }];
+    const r = reactions[idx];
+    if (r.users.includes(userId)) return reactions;
+    const next = [...reactions];
+    next[idx] = { ...r, users: [...r.users, userId] };
+    return next;
+  }
+  // remove
+  if (idx === -1) return reactions;
+  const r = reactions[idx];
+  const users = r.users.filter(u => u !== userId);
+  if (users.length === 0) {
+    const next = [...reactions];
+    next.splice(idx, 1);
+    return next;
+  }
+  const next = [...reactions];
+  next[idx] = { ...r, users };
+  return next;
+}
+
+// Convert backend message shape → frontend message shape used by ChatPanel.
+function backendToFrontendMessage(b) {
+  // Backend reactions: [{emoji, count, user_ids:[]}, ...]
+  // Frontend reactions: [{emoji, users:[userId]}, ...] (count derived from users.length)
+  const reactions = (b.reactions || []).map((r) => ({
+    emoji: r.emoji,
+    users: r.user_ids || [],
+  }));
+  return {
+    id: b.id,
+    userId: b.user_id,
+    user: b.nickname,
+    userColor: b.user_color,
+    text: b.text,
+    time: new Date(b.created_at).getTime(),
+    reactions,
+    pinned: !!b.pinned,
+    replyToId: b.reply_to_id || null,
+  };
+}
+
+// Convert backend campfire shape (lat/lng) → frontend internal shape (x/y + extras).
+function backendToFrontendCampfire(b) {
+  const { x, y } = latLngToWorld(b.lat, b.lng);
+  return {
+    id: b.id,
+    name: b.name,
+    description: b.description || '',
+    subject: b.subject || 'random',
+    city: b.city,
+    lat: b.lat,
+    lng: b.lng,
+    x, y,
+    activity: b.activity,
+    participants: b.participant_count,
+    cluster: b.cluster,
+    theme: b.theme || 'classic',
+    visibility: b.visibility,
+    creatorId: b.creator_id,
+    archivedAt: b.archived_at,
+    // Frontend-only fields (filled lazily later from /messages, etc.)
+    messages: [],
+    userIds: [],
+    artifacts: [],
+    ghostMessage: null,
+  };
+}
 
 const loadUser = () => {
   try {
@@ -7,11 +87,10 @@ const loadUser = () => {
     return saved ? JSON.parse(saved) : null;
   } catch { return null; }
 };
-const saveUser = (user) => localStorage.setItem('campfire-user', JSON.stringify(user));
-const getAuthDB = () => {
-  try { return JSON.parse(localStorage.getItem('campfire-auth') || '{}'); } catch { return {}; }
+const saveUser = (user) => {
+  if (user) localStorage.setItem('campfire-user', JSON.stringify(user));
+  else localStorage.removeItem('campfire-user');
 };
-const saveAuthDB = (db) => localStorage.setItem('campfire-auth', JSON.stringify(db));
 
 const AVATAR_COLORS = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD', '#98D8C8', '#F7DC6F'];
 
@@ -135,6 +214,10 @@ export const useWorldStore = create((set, get) => ({
         _typingTimers: { ...s._typingTimers, [timerKey]: Date.now() },
       };
     });
+    // If this is the local user typing, broadcast over WS to other clients
+    if (userId === 'self' || (get().user && userId === get().user.id)) {
+      socket.sendTyping(campfireId);
+    }
   },
   clearTyping: (campfireId, userId) => set((s) => ({
     typingUsers: { ...s.typingUsers, [campfireId]: (s.typingUsers[campfireId] || []).filter(t => t.userId !== userId) },
@@ -169,44 +252,174 @@ export const useWorldStore = create((set, get) => ({
     set({ user });
   },
 
-  signUp: (email, password, nickname, color) => {
-    const db = getAuthDB();
-    if (db[email]) {
-      get().addToast('An account with this email already exists', 'error');
+  signUp: async (email, password, nickname, color) => {
+    try {
+      const user = await authApi.signUp(email, password, nickname, color);
+      saveUser(user);
+      set({ user });
+      get().connectRealtime();
+      get().addToast(`Welcome, ${user.nickname}! Your account is ready.`, 'success');
+      return true;
+    } catch (err) {
+      get().addToast(err.message || 'Sign-up failed', 'error');
       return false;
     }
-    db[email] = { password, nickname, color };
-    saveAuthDB(db);
-    const user = { email, nickname, color, joinedAt: Date.now(), xp: 0, streak: 0, mood: null };
-    saveUser(user);
-    set({ user });
-    get().addToast(`Welcome, ${nickname}! Your account is ready.`, 'success');
-    return true;
   },
 
-  signIn: (email, password) => {
-    const db = getAuthDB();
-    const account = db[email];
-    if (!account || account.password !== password) {
-      get().addToast('Invalid email or password', 'error');
+  signIn: async (email, password) => {
+    try {
+      const user = await authApi.signIn(email, password);
+      saveUser(user);
+      set({ user });
+      get().connectRealtime();
+      get().addToast(`Welcome back, ${user.nickname}!`, 'success');
+      return true;
+    } catch (err) {
+      get().addToast(err.message || 'Sign-in failed', 'error');
       return false;
     }
-    const user = { email, nickname: account.nickname, color: account.color, joinedAt: Date.now(), xp: 0, streak: 0, mood: null };
-    saveUser(user);
-    set({ user });
-    get().addToast(`Welcome back, ${account.nickname}!`, 'success');
-    return true;
   },
 
-  signOut: () => {
-    localStorage.removeItem('campfire-user');
+  signOut: async () => {
+    get().disconnectRealtime();
+    await authApi.signOut();
+    saveUser(null);
     set({ user: null });
   },
 
-  updateUser: (updates) => {
-    const newUser = { ...get().user, ...updates };
-    saveUser(newUser);
-    set({ user: newUser });
+  // Validate stored token on app load. If valid, refreshes user from server.
+  // If invalid/expired, clears local user. Returns the validated user or null.
+  hydrateUserFromToken: async () => {
+    if (!getToken()) return null;
+    const user = await authApi.fetchMe();
+    if (user) {
+      saveUser(user);
+      set({ user });
+      get().connectRealtime();
+      return user;
+    }
+    // Token rejected — clear local user too
+    saveUser(null);
+    set({ user: null });
+    return null;
+  },
+
+  // === REALTIME (WebSocket) ===
+  _wsUnsubscribe: null,
+
+  connectRealtime: () => {
+    // Idempotent — bail if handler already wired
+    if (get()._wsUnsubscribe) return;
+    socket.connect();
+    const off = socket.on((evt) => {
+      switch (evt.type) {
+        case 'message': {
+          const m = evt.payload;
+          if (!m) return;
+          // Skip if this user is the sender (they already optimistically have it)
+          const me = get().user;
+          if (me && me.id === m.user_id) {
+            // Make sure local copy isn't duplicated; if missing, append
+            const cf = get().campfires.find((c) => c.id === m.campfire_id);
+            if (cf && cf.messages.some((x) => x.id === m.id)) return;
+          }
+          const mapped = backendToFrontendMessage(m);
+          set((s) => ({
+            campfires: s.campfires.map((cf) =>
+              cf.id === m.campfire_id
+                ? cf.messages.some((x) => x.id === mapped.id)
+                  ? cf
+                  : { ...cf, messages: [...cf.messages, mapped], activity: Math.min(1, cf.activity + 0.05) }
+                : cf
+            ),
+          }));
+          // Unread for non-active fires
+          if (get().selectedCampfireId !== m.campfire_id) {
+            get().incrementUnread(m.campfire_id);
+          }
+          break;
+        }
+        case 'typing': {
+          if (!evt.campfire_id || !evt.user_id) return;
+          get().setTyping(evt.campfire_id, evt.user_id, evt.nickname || 'Someone');
+          break;
+        }
+        case 'reaction': {
+          const p = evt.payload;
+          if (!p) return;
+          // p: { message_id, user_id, emoji, added }
+          // applyReactionToggle is idempotent so safe to apply even if we
+          // already updated optimistically — adds are no-op on duplicate user.
+          set((s) => ({
+            campfires: s.campfires.map(cf => ({
+              ...cf,
+              messages: cf.messages.map(m => {
+                if (m.id !== p.message_id) return m;
+                const reactions = applyReactionToggle(m.reactions || [], p.emoji, p.user_id, p.added);
+                return { ...m, reactions };
+              })
+            }))
+          }));
+          break;
+        }
+        case 'presence': {
+          if (!evt.user_id) return;
+          const status = evt.payload?.status || 'offline';
+          get().setPresence(evt.user_id, status);
+          break;
+        }
+        case 'pong':
+        case 'error':
+        default:
+          // ignore for now
+          break;
+      }
+    });
+    set({ _wsUnsubscribe: off });
+  },
+
+  disconnectRealtime: () => {
+    const off = get()._wsUnsubscribe;
+    if (off) off();
+    socket.disconnect();
+    set({ _wsUnsubscribe: null });
+  },
+
+  // Update the current user via backend.
+  // Persists nickname/color/mood. Falls back to local-only if not signed in.
+  updateUser: async (updates) => {
+    const current = get().user;
+    if (!current) return false;
+    // Guest (no email) → local only
+    if (!current.email) {
+      const newUser = { ...current, ...updates };
+      saveUser(newUser);
+      set({ user: newUser });
+      return true;
+    }
+    // Pick out only fields backend accepts
+    const patch = {};
+    if (updates.nickname !== undefined) patch.nickname = updates.nickname;
+    if (updates.color !== undefined) patch.color = updates.color;
+    if (updates.mood !== undefined) patch.mood = updates.mood;
+    // If nothing recognised, just merge locally (e.g. xp/streak changes flow through addXp)
+    if (Object.keys(patch).length === 0) {
+      const newUser = { ...current, ...updates };
+      saveUser(newUser);
+      set({ user: newUser });
+      return true;
+    }
+    try {
+      const fresh = await usersApi.updateMe(patch);
+      // Merge any local-only fields (xp accumulator etc.) back in
+      const merged = { ...current, ...fresh };
+      saveUser(merged);
+      set({ user: merged });
+      return true;
+    } catch (err) {
+      get().addToast(`Update failed: ${err.message}`, 'error');
+      return false;
+    }
   },
   addXp: (amount) => set((s) => {
     if (!s.user) return {};
@@ -214,10 +427,10 @@ export const useWorldStore = create((set, get) => ({
     saveUser(newUser);
     return { user: newUser };
   }),
-  setMood: (mood) => {
-    const newUser = { ...get().user, mood: mood || null };
-    saveUser(newUser);
-    set({ user: newUser });
+  setMood: async (mood) => {
+    // Persist via updateUser (server when signed in, local for guests).
+    // Empty string clears the mood on backend.
+    await get().updateUser({ mood: mood || '' });
   },
 
   // === CAMERA ===
@@ -231,10 +444,21 @@ export const useWorldStore = create((set, get) => ({
   animateToCampfire: (campfireId) => {
     const cf = get().campfires.find((c) => c.id === campfireId);
     if (!cf) return;
+    // Unsubscribe from any previously-active fire
+    const prev = get().selectedCampfireId;
+    if (prev && prev !== campfireId) socket.unsubscribe(prev);
     set({ camera: { ...get().camera, targetX: cf.x, targetY: cf.y, targetZoom: 1.2, isAnimating: true }, selectedCampfireId: campfireId, showChat: true, enlargedChat: false, showProfile: null });
     get().clearUnread(campfireId);
+    // Load real messages from backend for this fire
+    get().loadMessages(campfireId);
+    // Subscribe for realtime updates
+    socket.subscribe(campfireId);
   },
-  zoomOut: () => set({ camera: { ...get().camera, targetX: 0, targetY: -3000, targetZoom: 0.08, isAnimating: true }, selectedCampfireId: null, showChat: false, enlargedChat: false, showProfile: null }),
+  zoomOut: () => {
+    const prev = get().selectedCampfireId;
+    if (prev) socket.unsubscribe(prev);
+    set({ camera: { ...get().camera, targetX: 0, targetY: -3000, targetZoom: 0.08, isAnimating: true }, selectedCampfireId: null, showChat: false, enlargedChat: false, showProfile: null });
+  },
   updateCameraAnimation: (dt) => {
     const { camera } = get();
     if (!camera.isAnimating) return;
@@ -261,25 +485,53 @@ export const useWorldStore = create((set, get) => ({
   clusterNames: CLUSTER_NAMES,
   footprintTrails: FOOTPRINT_TRAILS,
 
-  createCampfireAtPosition: (worldX, worldY) => {
-    const name = `Fire ${get().campfires.length + 1}`;
-    get().createCampfire(name, '', worldX, worldY, 'classic');
-  },
-  createCampfire: (name, description, worldX, worldY, theme, visibility, subject) => {
-    // Determine cluster from longitude (rough geographic region)
-    let cluster = 'americas';
+  // Load all visible campfires from backend. Replaces store array.
+  loadCampfires: async (opts = {}) => {
     try {
-      const { lng } = worldToLatLng(worldX, worldY);
-      if (lng > -30 && lng < 60) cluster = 'europe';
-      else if (lng >= 60 && lng < 150) cluster = 'asia';
-      else if (lng >= 150 || lng < -150) cluster = 'oceania';
-    } catch {}
-    const newCf = { id: genId(), name, description, subject: subject || 'random', x: worldX, y: worldY, activity: 1.0, participants: 1, messages: [], userIds: [], artifacts: [], ghostMessage: null, cluster, theme: theme || 'classic', visibility: visibility || 'public' };
-    set((s) => ({ campfires: [...s.campfires, newCf] }));
-    get().animateToCampfire(newCf.id);
-    get().addToast(`Created "${name}" campfire`, 'success');
-    get().addXp(10);
-    return newCf.id;
+      const list = await campfiresApi.listCampfires(opts);
+      const mapped = list.map(backendToFrontendCampfire);
+      set({ campfires: mapped });
+      return mapped;
+    } catch (err) {
+      get().addToast(`Failed to load campfires: ${err.message}`, 'error');
+      return [];
+    }
+  },
+
+  createCampfireAtPosition: async (worldX, worldY) => {
+    const name = `Fire ${get().campfires.length + 1}`;
+    const { lat, lng } = worldToLatLng(worldX, worldY);
+    return get().createCampfire(name, '', lat, lng, 'classic', 'public', 'random');
+  },
+
+  // createCampfire now accepts (name, description, lat, lng, theme, visibility, subject)
+  // — note: switched from worldX/worldY to lat/lng so backend can store real coords.
+  createCampfire: async (name, description, lat, lng, theme, visibility, subject) => {
+    if (!get().user || !get().user.email) {
+      get().addToast('Sign in to create a fire', 'error');
+      get().setShowAuth(true);
+      return null;
+    }
+    try {
+      const created = await campfiresApi.createCampfire({
+        name,
+        description: description || '',
+        subject: subject || 'random',
+        lat,
+        lng,
+        theme: theme || 'classic',
+        visibility: visibility || 'public',
+      });
+      const cf = backendToFrontendCampfire(created);
+      set((s) => ({ campfires: [...s.campfires, cf] }));
+      get().animateToCampfire(cf.id);
+      get().addToast(`Created "${name}" campfire`, 'success');
+      get().addXp(10);
+      return cf.id;
+    } catch (err) {
+      get().addToast(`Create failed: ${err.message}`, 'error');
+      return null;
+    }
   },
   setFireTheme: (campfireId, theme) => set((s) => ({
     campfires: s.campfires.map(cf =>
@@ -326,6 +578,7 @@ export const useWorldStore = create((set, get) => ({
   isSpectating: (zoom) => zoom < 0.7,
 
   // === REACTIONS ===
+  // Legacy in-memory add (kept for old code paths). Prefer toggleReaction.
   addReaction: (campfireId, messageId, emoji, userId) => set((s) => ({
     campfires: s.campfires.map(cf =>
       cf.id === campfireId
@@ -333,6 +586,52 @@ export const useWorldStore = create((set, get) => ({
         : cf
     ),
   })),
+
+  // Toggle a reaction: if the current user already reacted with that emoji,
+  // remove it; otherwise add it. Optimistic local update + API call.
+  toggleReaction: async (campfireId, messageId, emoji) => {
+    const me = get().user;
+    if (!me || !me.email) { get().setShowAuth(true); return; }
+    const cf = get().campfires.find(c => c.id === campfireId);
+    const msg = cf?.messages.find(m => m.id === messageId);
+    if (!msg) return;
+    const existing = (msg.reactions || []).find(r => r.emoji === emoji);
+    const alreadyReacted = existing && existing.users.includes(me.id);
+
+    // Optimistic update
+    set((s) => ({
+      campfires: s.campfires.map(c => c.id !== campfireId ? c : {
+        ...c,
+        messages: c.messages.map(m => {
+          if (m.id !== messageId) return m;
+          const reactions = applyReactionToggle(m.reactions || [], emoji, me.id, !alreadyReacted);
+          return { ...m, reactions };
+        })
+      })
+    }));
+
+    // Fire and forget API
+    try {
+      if (alreadyReacted) {
+        await messagesApi.removeReaction(messageId, emoji);
+      } else {
+        await messagesApi.addReaction(messageId, emoji);
+      }
+    } catch (err) {
+      // Roll back optimistic change
+      set((s) => ({
+        campfires: s.campfires.map(c => c.id !== campfireId ? c : {
+          ...c,
+          messages: c.messages.map(m => {
+            if (m.id !== messageId) return m;
+            const reactions = applyReactionToggle(m.reactions || [], emoji, me.id, alreadyReacted);
+            return { ...m, reactions };
+          })
+        })
+      }));
+      get().addToast(`Reaction failed: ${err.message}`, 'error');
+    }
+  },
   addReactionParticle: (x, y, emoji) => set((s) => ({
     reactionParticles: [...s.reactionParticles, { x, y, emoji, vy: -80 - Math.random() * 60, life: 1, createdAt: Date.now() }],
   })),
@@ -430,6 +729,50 @@ export const useWorldStore = create((set, get) => ({
 
   // === MESSAGES ===
   reactionParticles: [],
+  // Load messages from backend for a campfire and put them on the campfire.messages array.
+  loadMessages: async (campfireId, opts = {}) => {
+    try {
+      const list = await messagesApi.listMessages(campfireId, opts);
+      const mapped = list.map(backendToFrontendMessage);
+      set((s) => ({
+        campfires: s.campfires.map((cf) =>
+          cf.id === campfireId ? { ...cf, messages: mapped } : cf
+        ),
+      }));
+      return mapped;
+    } catch (err) {
+      get().addToast(`Failed to load messages: ${err.message}`, 'error');
+      return [];
+    }
+  },
+
+  // Send a message via the backend, then append to local state.
+  // Returns the created message or null on failure.
+  sendMessage: async (campfireId, text, replyToId) => {
+    if (!get().user || !get().user.email) {
+      get().setShowAuth(true);
+      return null;
+    }
+    try {
+      const created = await messagesApi.sendMessage(campfireId, text, replyToId);
+      const msg = backendToFrontendMessage(created);
+      set((s) => ({
+        campfires: s.campfires.map((cf) =>
+          cf.id === campfireId
+            ? { ...cf, messages: [...cf.messages, msg], activity: Math.min(1, cf.activity + 0.05) }
+            : cf
+        ),
+      }));
+      get().addSpeechBubble(campfireId, msg.user, msg.text);
+      get().addXp(2);
+      get().clearTyping(campfireId, msg.userId || 'self');
+      return msg;
+    } catch (err) {
+      get().addToast(`Send failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
   addMessage: (campfireId, message) => {
     set((s) => ({
       campfires: s.campfires.map((cf) =>

@@ -3,11 +3,10 @@ import { useWorldStore } from '../store/worldStore.js';
 const QUICK_EMOJIS = ['❤️', '😂', '🔥', '👀', '💀', '👏', '😮'];
 
 export function QuickReactBar({ msg, campfireId }) {
-  const addReaction = useWorldStore((s) => s.addReaction);
-  const user = useWorldStore((s) => s.user);
+  const toggleReaction = useWorldStore((s) => s.toggleReaction);
 
   function handleReact(emoji) {
-    addReaction(campfireId, msg.id, emoji, user?.nickname || 'You');
+    toggleReaction(campfireId, msg.id, emoji);
   }
 
   return (
@@ -37,32 +36,36 @@ export function QuickReactBar({ msg, campfireId }) {
   );
 }
 
-export function ReactionBadges({ reactions }) {
+// Reactions now arrive as [{emoji, users:[userId,...]}, ...]
+export function ReactionBadges({ reactions, onToggle }) {
+  const me = useWorldStore((s) => s.user);
   if (!reactions || reactions.length === 0) return null;
-
-  // Group by emoji
-  const grouped = {};
-  reactions.forEach(r => {
-    if (!grouped[r.emoji]) grouped[r.emoji] = [];
-    grouped[r.emoji].push(r);
-  });
 
   return (
     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
-      {Object.entries(grouped).map(([emoji, list]) => (
-        <span
-          key={emoji}
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 3,
-            padding: '2px 8px', backgroundColor: 'rgba(255,255,255,0.06)',
-            borderRadius: 999, fontSize: 12, fontFamily: 'system-ui',
-            color: '#b8b8c8', border: '1px solid rgba(255,255,255,0.08)',
-          }}
-        >
-          <span style={{ fontSize: 13 }}>{emoji}</span>
-          {list.length > 1 && <span style={{ fontSize: 11, fontWeight: 500 }}>{list.length}</span>}
-        </span>
-      ))}
+      {reactions.map((r) => {
+        const count = r.users?.length || 0;
+        if (count === 0) return null;
+        const reactedByMe = me && r.users.includes(me.id);
+        return (
+          <button
+            key={r.emoji}
+            onClick={() => onToggle?.(r.emoji)}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 3,
+              padding: '2px 8px',
+              backgroundColor: reactedByMe ? 'rgba(255,140,40,0.18)' : 'rgba(255,255,255,0.06)',
+              borderRadius: 999, fontSize: 12, fontFamily: 'system-ui',
+              color: reactedByMe ? '#ffb066' : '#b8b8c8',
+              border: reactedByMe ? '1px solid rgba(255,140,40,0.5)' : '1px solid rgba(255,255,255,0.08)',
+              cursor: 'pointer',
+            }}
+          >
+            <span style={{ fontSize: 13 }}>{r.emoji}</span>
+            <span style={{ fontSize: 11, fontWeight: 500 }}>{count}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -84,14 +84,17 @@ function MessageActions({ msg, campfireId, onPin, onReply }) {
         </button>
       </div>
       {showReacts && <QuickReactBar msg={msg} campfireId={campfireId} />}
-      <ReactionBadges reactions={msg.reactions} />
+      <ReactionBadges
+        reactions={msg.reactions}
+        onToggle={(emoji) => useWorldStore.getState().toggleReaction(campfireId, msg.id, emoji)}
+      />
     </div>
   );
 }
 
 export default function ChatPanel() {
   const {
-    campfires, selectedCampfireId, addMessage, zoomOut, enlargedChat, setEnlargedChat,
+    campfires, selectedCampfireId, addMessage, sendMessage, zoomOut, enlargedChat, setEnlargedChat,
     user, pinArtifact, unpinArtifact, ritualMode, setRitualMode, setGhostPrompt,
     camera, isSpectating, setTyping, replyTo, setReplyTo, clearReplyTo, presence, users,
     setShowAuth,
@@ -114,7 +117,7 @@ export default function ChatPanel() {
     }
   }, [campfire, zoomOut, setGhostPrompt]);
 
-  const handleSend = useCallback(() => {
+  const handleSend = useCallback(async () => {
     // Gate: must be authenticated to send
     if (!isAuthenticated) {
       setShowAuth(true);
@@ -122,21 +125,20 @@ export default function ChatPanel() {
     }
     if (!inputValue.trim() && !pendingAttachment) return;
     if (!campfire) return;
-    msgIdRef.current += 1;
     const text = inputValue.trim();
-    // Auto-detect link if no pending attachment
-    const attachment = pendingAttachment || linkDetector(text);
-    const msg = {
-      id: `msg-${msgIdRef.current}`, user: user?.nickname || 'You', text, time: Date.now(), reactions: [], msgStyle: messageStyle, attachment,
-    };
-    if (replyTo) {
-      msg.replyTo = { id: replyTo.id, user: replyTo.user, text: replyTo.text?.substring(0, 60) };
-    }
-    addMessage(campfire.id, msg);
+    const replyToId = replyTo?.id || null;
+
+    // Clear input optimistically (server roundtrip ~50ms locally)
     setInputValue('');
     setPendingAttachment(null);
     clearReplyTo();
-  }, [inputValue, campfire, addMessage, user, messageStyle, pendingAttachment, replyTo, clearReplyTo, isAuthenticated, setShowAuth]);
+
+    const result = await sendMessage(campfire.id, text, replyToId);
+    if (!result) {
+      // sendMessage shows its own error toast; restore input so user can retry
+      setInputValue(text);
+    }
+  }, [inputValue, campfire, sendMessage, pendingAttachment, replyTo, clearReplyTo, isAuthenticated, setShowAuth]);
 
   const handleKeyDown = useCallback((e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }

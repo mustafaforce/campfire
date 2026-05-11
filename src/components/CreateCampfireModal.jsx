@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useWorldStore } from '../store/worldStore.js';
-import { latLngToWorld } from '../utils/worldMap.js';
+import { latLngToWorld, worldToLatLng } from '../utils/worldMap.js';
 
 export default function CreateCampfireModal() {
   const { showCreateModal, setShowCreateModal, createCampfire, camera } = useWorldStore();
@@ -31,24 +31,25 @@ export default function CreateCampfireModal() {
 
   if (!showCreateModal) return null;
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed || trimmed.length < 2) return;
 
-    let worldX, worldY;
+    // Compute lat/lng: prefer geolocation, else convert camera center to lat/lng.
+    let lat, lng;
     if (geoLocation) {
-      // Place at user's real geographic location
-      const pos = latLngToWorld(geoLocation.lat, geoLocation.lng);
-      worldX = pos.x;
-      worldY = pos.y;
+      lat = geoLocation.lat;
+      lng = geoLocation.lng;
     } else {
-      // Fallback: center of current camera view
-      worldX = camera.x;
-      worldY = camera.y;
+      const ll = worldToLatLng(camera.x, camera.y);
+      lat = ll.lat;
+      lng = ll.lng;
     }
 
-    createCampfire(trimmed, description.trim(), worldX, worldY, 'classic', visibility, subject);
+    const id = await createCampfire(trimmed, description.trim(), lat, lng, 'classic', visibility, subject);
+    if (!id) return; // failed (toast already shown)
+
     setShowCreateModal(false);
     setName('');
     setDescription('');

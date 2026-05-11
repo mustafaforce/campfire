@@ -19,10 +19,10 @@ export default function SettingsPanel() {
 
   if (!showSettings || !user) return null;
 
-  function handleSave() {
+  async function handleSave() {
     const trimmed = nickname.trim();
     if (trimmed.length >= 2) {
-      updateUser({ nickname: trimmed, color });
+      await updateUser({ nickname: trimmed, color });
     }
     setShowSettings(false);
   }
