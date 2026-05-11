@@ -85,7 +85,7 @@ export default function MapCanvas() {
         const margin = 250;
         if (sx < -margin || sx > w + margin || sy < -margin || sy > h + margin) continue;
 
-        drawCampfire(ctx, sx, sy, cf.activity, camera.zoom, timeSec, cf.name, cf.participants, isNight, cf.ghostMessage, fireThemes[cf.theme || 'classic']);
+        drawCampfire(ctx, sx, sy, cf.activity, camera.zoom, timeSec, cf.name, cf.participants, isNight, cf.ghostMessage, fireThemes[cf.theme || 'classic'], cf.city);
 
         // Unread badge
         const unread = unreadCounts[cf.id] || 0;

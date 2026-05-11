@@ -11,6 +11,7 @@ import FireArchive from './components/FireArchive.jsx';
 import TrendingPanel from './components/TrendingPanel.jsx';
 import KeyboardShortcuts from './components/KeyboardShortcuts.jsx';
 import RitualModePanel from './components/RitualModePanel.jsx';
+import MiniMap from './components/MiniMap.jsx';
 import WhisperIndicator from './components/WhisperIndicator.jsx';
 import GhostMessagePrompt from './components/GhostMessagePrompt.jsx';
 import AuthModal from './components/AuthModal.jsx';
@@ -205,6 +206,7 @@ function App() {
       <FireArchive />
       <TrendingPanel />
       <KeyboardShortcuts />
+      <MiniMap />
     </div>
   );
 }

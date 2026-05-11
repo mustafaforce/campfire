@@ -180,11 +180,12 @@ export function drawConstellations(ctx, campfires, clusters, camera, width, heig
 /**
  * Draw a campfire
  */
-export function drawCampfire(ctx, x, y, activity, zoom, time, name, participantCount, isNight, ghostMessage, themeColors) {
+export function drawCampfire(ctx, x, y, activity, zoom, time, name, participantCount, isNight, ghostMessage, themeColors, city) {
   const isGhost = !!ghostMessage;
   const ghostAlpha = isGhost ? 0.35 : 1;
+  // Fire size scales more with activity: low=30%, high=120% of base
   const baseSize = 40 * zoom;
-  const size = baseSize * (0.5 + activity * 0.5);
+  const size = baseSize * (0.3 + activity * 0.9);
 
   if (size < 3) {
     const glow = ctx.createRadialGradient(x, y, 0, x, y, size * 5);
@@ -262,6 +263,17 @@ export function drawCampfire(ctx, x, y, activity, zoom, time, name, participantC
       ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
       ctx.fillText(`${participantCount} around the fire`, x, y + size + 36 * zoom);
     }
+  }
+
+  // City label — visible at low zoom when name is hidden
+  if (city && zoom <= 0.3 && zoom > 0.04) {
+    ctx.font = `${Math.max(8, 10 * zoom * 3)}px system-ui, Helvetica Neue, Helvetica, Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = `rgba(200, 210, 230, ${0.5 + activity * 0.3})`;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 3;
+    ctx.fillText(`📍 ${city}`, x, y + size + 16 * zoom * 3);
+    ctx.shadowBlur = 0;
   }
 }
 

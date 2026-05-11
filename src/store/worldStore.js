@@ -43,14 +43,14 @@ const genId = () => crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${M
 
 // Campfires at real-world locations (lat, lng)
 const CAMPFIRE_LOCATIONS = [
-  { id: '1', name: 'General Chat', lat: 40.7, lng: -74.0, activity: 0.9, participants: 12, userIds: ['u1','u2','u3','u4','u5'], cluster: 'americas', theme: 'classic' }, // New York
-  { id: '2', name: 'Tech Talk', lat: 37.8, lng: -122.4, activity: 0.7, participants: 8, userIds: ['u2','u3','u6'], cluster: 'americas', theme: 'classic' }, // San Francisco
-  { id: '3', name: 'Music Share', lat: 51.5, lng: -0.1, activity: 0.4, participants: 5, userIds: ['u1','u4','u7'], cluster: 'europe', theme: 'classic' }, // London
-  { id: '4', name: 'Design Lounge', lat: 48.9, lng: 2.3, activity: 0.85, participants: 15, userIds: ['u3','u5','u6','u8'], cluster: 'europe', theme: 'classic' }, // Paris
-  { id: '5', name: 'Late Night', lat: 35.7, lng: 139.7, activity: 0.2, participants: 3, userIds: ['u1','u2'], cluster: 'asia', theme: 'classic' }, // Tokyo
-  { id: '6', name: 'Food & Cooking', lat: 19.4, lng: 72.9, activity: 0.6, participants: 7, userIds: ['u4','u5','u7'], cluster: 'asia', theme: 'classic' }, // Mumbai
-  { id: '7', name: 'Gaming', lat: 37.6, lng: 127.0, activity: 0.95, participants: 20, userIds: ['u2','u3','u6','u8'], cluster: 'asia', theme: 'classic' }, // Seoul
-  { id: '8', name: 'Books', lat: -33.9, lng: 151.2, activity: 0.3, participants: 4, userIds: ['u1','u7'], cluster: 'oceania', theme: 'classic' }, // Sydney
+  { id: '1', name: 'General Chat', lat: 40.7, lng: -74.0, city: 'New York', subject: 'random', activity: 0.9, participants: 12, userIds: ['u1','u2','u3','u4','u5'], cluster: 'americas', theme: 'classic' },
+  { id: '2', name: 'Tech Talk', lat: 37.8, lng: -122.4, city: 'San Francisco', subject: 'tech', activity: 0.7, participants: 8, userIds: ['u2','u3','u6'], cluster: 'americas', theme: 'classic' },
+  { id: '3', name: 'Music Share', lat: 51.5, lng: -0.1, city: 'London', subject: 'music', activity: 0.4, participants: 5, userIds: ['u1','u4','u7'], cluster: 'europe', theme: 'classic' },
+  { id: '4', name: 'Design Lounge', lat: 48.9, lng: 2.3, city: 'Paris', subject: 'art', activity: 0.85, participants: 15, userIds: ['u3','u5','u6','u8'], cluster: 'europe', theme: 'classic' },
+  { id: '5', name: 'Late Night', lat: 35.7, lng: 139.7, city: 'Tokyo', subject: 'random', activity: 0.2, participants: 3, userIds: ['u1','u2'], cluster: 'asia', theme: 'classic' },
+  { id: '6', name: 'Food & Cooking', lat: 19.4, lng: 72.9, city: 'Mumbai', subject: 'food', activity: 0.6, participants: 7, userIds: ['u4','u5','u7'], cluster: 'asia', theme: 'classic' },
+  { id: '7', name: 'Gaming', lat: 37.6, lng: 127.0, city: 'Seoul', subject: 'gaming', activity: 0.95, participants: 20, userIds: ['u2','u3','u6','u8'], cluster: 'asia', theme: 'classic' },
+  { id: '8', name: 'Books', lat: -33.9, lng: 151.2, city: 'Sydney', subject: 'books', activity: 0.3, participants: 4, userIds: ['u1','u7'], cluster: 'oceania', theme: 'classic' },
 ];
 
 const MOCK_CAMPFIRES = CAMPFIRE_LOCATIONS.map(cf => {
@@ -265,7 +265,7 @@ export const useWorldStore = create((set, get) => ({
     const name = `Fire ${get().campfires.length + 1}`;
     get().createCampfire(name, '', worldX, worldY, 'classic');
   },
-  createCampfire: (name, description, worldX, worldY, theme, visibility) => {
+  createCampfire: (name, description, worldX, worldY, theme, visibility, subject) => {
     // Determine cluster from longitude (rough geographic region)
     let cluster = 'americas';
     try {
@@ -274,7 +274,7 @@ export const useWorldStore = create((set, get) => ({
       else if (lng >= 60 && lng < 150) cluster = 'asia';
       else if (lng >= 150 || lng < -150) cluster = 'oceania';
     } catch {}
-    const newCf = { id: genId(), name, description, x: worldX, y: worldY, activity: 1.0, participants: 1, messages: [], userIds: [], artifacts: [], ghostMessage: null, cluster, theme: theme || 'classic', visibility: visibility || 'public' };
+    const newCf = { id: genId(), name, description, subject: subject || 'random', x: worldX, y: worldY, activity: 1.0, participants: 1, messages: [], userIds: [], artifacts: [], ghostMessage: null, cluster, theme: theme || 'classic', visibility: visibility || 'public' };
     set((s) => ({ campfires: [...s.campfires, newCf] }));
     get().animateToCampfire(newCf.id);
     get().addToast(`Created "${name}" campfire`, 'success');

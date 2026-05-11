@@ -6,6 +6,7 @@ export default function CreateCampfireModal() {
   const { showCreateModal, setShowCreateModal, createCampfire, camera } = useWorldStore();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [subject, setSubject] = useState('');
   const [visibility, setVisibility] = useState('public'); // 'public' | 'private'
   const [geoLocation, setGeoLocation] = useState(null); // { lat, lng }
   const [geoStatus, setGeoStatus] = useState('idle'); // 'idle' | 'loading' | 'success' | 'denied'
@@ -47,10 +48,11 @@ export default function CreateCampfireModal() {
       worldY = camera.y;
     }
 
-    createCampfire(trimmed, description.trim(), worldX, worldY, 'classic', visibility);
+    createCampfire(trimmed, description.trim(), worldX, worldY, 'classic', visibility, subject);
     setShowCreateModal(false);
     setName('');
     setDescription('');
+    setSubject('');
     setVisibility('public');
     setGeoLocation(null);
     setGeoStatus('idle');
@@ -153,6 +155,58 @@ export default function CreateCampfireModal() {
                 outline: 'none',
               }}
             />
+          </div>
+
+          {/* Subject */}
+          <div style={{ marginBottom: 16 }}>
+            <label
+              style={{
+                display: 'block',
+                fontFamily: 'system-ui, Helvetica Neue, Helvetica, Arial, sans-serif',
+                fontSize: 13,
+                fontWeight: 600,
+                color: '#000000',
+                marginBottom: 8,
+              }}
+            >
+              Subject *
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {[
+                { value: 'tech', label: '💻 Tech' },
+                { value: 'gaming', label: '🎮 Gaming' },
+                { value: 'music', label: '🎵 Music' },
+                { value: 'sports', label: '⚽ Sports' },
+                { value: 'movies', label: '🎬 Movies' },
+                { value: 'food', label: '🍕 Food' },
+                { value: 'art', label: '🎨 Art' },
+                { value: 'science', label: '🔬 Science' },
+                { value: 'books', label: '📚 Books' },
+                { value: 'travel', label: '✈️ Travel' },
+                { value: 'fitness', label: '💪 Fitness' },
+                { value: 'random', label: '🎲 Random' },
+              ].map((s) => (
+                <button
+                  key={s.value}
+                  type="button"
+                  onClick={() => setSubject(s.value)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 999,
+                    border: subject === s.value ? '2px solid #000000' : '2px solid #e2e2e2',
+                    backgroundColor: subject === s.value ? '#000000' : '#ffffff',
+                    color: subject === s.value ? '#ffffff' : '#000000',
+                    fontFamily: 'system-ui',
+                    fontSize: 13,
+                    fontWeight: 500,
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Description */}
@@ -310,6 +364,11 @@ export default function CreateCampfireModal() {
             >
               {name.trim() || 'New Campfire'}
             </div>
+            {subject && (
+              <div style={{ fontFamily: 'system-ui', fontSize: 12, color: '#4b4b4b', marginTop: 6 }}>
+                {({ tech: '💻', gaming: '🎮', music: '🎵', sports: '⚽', movies: '🎬', food: '🍕', art: '🎨', science: '🔬', books: '📚', travel: '✈️', fitness: '💪', random: '🎲' })[subject]} {subject.charAt(0).toUpperCase() + subject.slice(1)}
+              </div>
+            )}
             <div style={{ fontFamily: 'system-ui', fontSize: 12, color: '#8a8a9a', marginTop: 4 }}>
               {visibility === 'public' ? '🌍 Public' : '🔒 Private'}
             </div>
@@ -345,18 +404,18 @@ export default function CreateCampfireModal() {
             </button>
             <button
               type="submit"
-              disabled={!name.trim() || name.trim().length < 2}
+              disabled={!name.trim() || name.trim().length < 2 || !subject}
               style={{
                 flex: 1,
-                background: !name.trim() || name.trim().length < 2 ? '#e2e2e2' : '#000000',
+                background: !name.trim() || name.trim().length < 2 || !subject ? '#e2e2e2' : '#000000',
                 border: 'none',
                 borderRadius: 999,
                 padding: '12px 20px',
                 fontFamily: 'system-ui, Helvetica Neue, Helvetica, Arial, sans-serif',
                 fontSize: 15,
                 fontWeight: 500,
-                color: !name.trim() || name.trim().length < 2 ? '#afafaf' : '#ffffff',
-                cursor: !name.trim() || name.trim().length < 2 ? 'not-allowed' : 'pointer',
+                color: !name.trim() || name.trim().length < 2 || !subject ? '#afafaf' : '#ffffff',
+                cursor: !name.trim() || name.trim().length < 2 || !subject ? 'not-allowed' : 'pointer',
                 transition: 'opacity 0.15s ease',
               }}
               onMouseEnter={(e) => {
