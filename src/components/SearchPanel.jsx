@@ -1,25 +1,54 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useWorldStore } from '../store/worldStore.js';
+import { search as searchApi } from '../api/search.js';
 
 export default function SearchPanel() {
   const { showSearchPanel, setShowSearchPanel, campfires, animateToCampfire } = useWorldStore();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all'); // all | active | dying
   const [sortBy, setSortBy] = useState('hottest'); // hottest | newest | nearest
+  const [remoteHits, setRemoteHits] = useState(null); // null = use local list
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setRemoteHits(null);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const ctl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const res = await searchApi(q, { type: 'campfires', limit: 30, signal: ctl.signal });
+        setRemoteHits(res.campfires || []);
+      } catch (err) {
+        if (err.name !== 'AbortError') setRemoteHits([]);
+      } finally {
+        setLoading(false);
+      }
+    }, 250);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [query]);
 
   if (!showSearchPanel) return null;
 
-  let filtered = campfires.filter((cf) => {
-    const matchesQuery = cf.name.toLowerCase().includes(query.toLowerCase());
-    if (filter === 'active') return matchesQuery && cf.activity > 0.5;
-    if (filter === 'dying') return matchesQuery && cf.activity <= 0.3;
-    return matchesQuery;
+  // Use backend hits when a query is active; otherwise fall back to local list.
+  const source = remoteHits !== null ? remoteHits : campfires;
+  let filtered = source.filter((cf) => {
+    if (filter === 'active') return cf.activity > 0.5;
+    if (filter === 'dying') return cf.activity <= 0.3;
+    return true;
   });
 
   if (sortBy === 'hottest') {
-    filtered = filtered.sort((a, b) => b.activity - a.activity);
+    filtered = [...filtered].sort((a, b) => b.activity - a.activity);
   } else if (sortBy === 'newest') {
-    filtered = filtered.sort((a, b) => parseInt(b.id) - parseInt(a.id));
+    filtered = [...filtered].sort((a, b) => String(b.id).localeCompare(String(a.id)));
   }
 
   function handleNavigate(cf) {
@@ -193,7 +222,19 @@ export default function SearchPanel() {
             gap: 8,
           }}
         >
-          {filtered.length === 0 ? (
+          {loading ? (
+            <div
+              style={{
+                textAlign: 'center',
+                padding: '40px 0',
+                fontFamily: 'system-ui, Helvetica Neue, Helvetica, Arial, sans-serif',
+                fontSize: 14,
+                color: '#afafaf',
+              }}
+            >
+              Searching…
+            </div>
+          ) : filtered.length === 0 ? (
             <div
               style={{
                 textAlign: 'center',

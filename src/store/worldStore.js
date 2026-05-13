@@ -4,6 +4,7 @@ import * as authApi from '../api/auth.js';
 import * as campfiresApi from '../api/campfires.js';
 import * as messagesApi from '../api/messages.js';
 import * as usersApi from '../api/users.js';
+import * as unreadApi from '../api/unread.js';
 import { getToken } from '../api/client.js';
 import { socket } from '../api/ws.js';
 
@@ -228,13 +229,22 @@ export const useWorldStore = create((set, get) => ({
   setPresence: (userId, status) => set((s) => ({ presence: { ...s.presence, [userId]: status } })),
 
   // === UNREAD ===
-  unreadCounts: { '1': 3, '7': 7, '4': 2 }, // { campfireId: number } — seeded for demo
+  unreadCounts: {}, // { campfireId: number } — hydrated from GET /unread after auth
   incrementUnread: (campfireId) => set((s) => ({
     unreadCounts: { ...s.unreadCounts, [campfireId]: (s.unreadCounts[campfireId] || 0) + 1 },
   })),
   clearUnread: (campfireId) => set((s) => ({
     unreadCounts: { ...s.unreadCounts, [campfireId]: 0 },
   })),
+  loadUnread: async () => {
+    if (!getToken()) return;
+    try {
+      const counts = await unreadApi.fetchUnread();
+      set({ unreadCounts: counts });
+    } catch {
+      // guest or network — leave empty
+    }
+  },
 
   // === THREAD REPLIES ===
   replyTo: null, // { msgId, user, text } — current reply target
@@ -258,6 +268,7 @@ export const useWorldStore = create((set, get) => ({
       saveUser(user);
       set({ user });
       get().connectRealtime();
+      get().loadUnread();
       get().addToast(`Welcome, ${user.nickname}! Your account is ready.`, 'success');
       return true;
     } catch (err) {
@@ -272,6 +283,7 @@ export const useWorldStore = create((set, get) => ({
       saveUser(user);
       set({ user });
       get().connectRealtime();
+      get().loadUnread();
       get().addToast(`Welcome back, ${user.nickname}!`, 'success');
       return true;
     } catch (err) {
@@ -284,7 +296,7 @@ export const useWorldStore = create((set, get) => ({
     get().disconnectRealtime();
     await authApi.signOut();
     saveUser(null);
-    set({ user: null });
+    set({ user: null, unreadCounts: {} });
   },
 
   // Validate stored token on app load. If valid, refreshes user from server.
@@ -296,6 +308,7 @@ export const useWorldStore = create((set, get) => ({
       saveUser(user);
       set({ user });
       get().connectRealtime();
+      get().loadUnread();
       return user;
     }
     // Token rejected — clear local user too
@@ -449,6 +462,10 @@ export const useWorldStore = create((set, get) => ({
     if (prev && prev !== campfireId) socket.unsubscribe(prev);
     set({ camera: { ...get().camera, targetX: cf.x, targetY: cf.y, targetZoom: 1.2, isAnimating: true }, selectedCampfireId: campfireId, showChat: true, enlargedChat: false, showProfile: null });
     get().clearUnread(campfireId);
+    // Persist read-state server-side (best effort; ignored if guest or not a member).
+    if (getToken()) {
+      unreadApi.markRead(campfireId).catch(() => {});
+    }
     // Load real messages from backend for this fire
     get().loadMessages(campfireId);
     // Subscribe for realtime updates
