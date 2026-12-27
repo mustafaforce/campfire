@@ -8,7 +8,6 @@
 const SCALE = 80;
 // Center offset so (0,0) maps to Atlantic
 const ORIGIN_X = 0;
-const ORIGIN_Y = 0;
 
 /**
  * Convert latitude/longitude to world coordinates using Mercator projection

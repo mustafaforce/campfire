@@ -8,17 +8,10 @@ const D = {
   dim: '#8a8a9a',
 };
 
-const STICKER_EMOJIS = ['🔥', '❤️', '😂', '🥺', '💀', '✨', '🫠', '🤌', '👀', '💅', '🦋', '🌙'];
+// Shown when a voice message has no waveform. Fixed, so it does not change on re-render.
+const PLACEHOLDER_WAVEFORM = Array.from({ length: 20 }, (_, i) => 0.3 + 0.6 * Math.abs(Math.sin(i * 1.7)));
 
-// --- Utility: linkDetector ---
-export function linkDetector(text) {
-  const urlRegex = /https?:\/\/[^\s<>"{}|\\^`[\]]+/i;
-  const match = text.match(urlRegex);
-  if (match) {
-    return { type: 'link', data: { url: match[0] } };
-  }
-  return null;
-}
+const STICKER_EMOJIS = ['🔥', '❤️', '😂', '🥺', '💀', '✨', '🫠', '🤌', '👀', '💅', '🦋', '🌙'];
 
 // --- AttachmentRenderer ---
 export function AttachmentRenderer({ attachment }) {
@@ -51,7 +44,9 @@ export function AttachmentRenderer({ attachment }) {
       try {
         const u = new URL(url);
         favicon = `https://www.google.com/s2/favicons?domain=${u.hostname}&sz=16`;
-      } catch (_) {}
+      } catch {
+        // Not a valid URL: show the link without a favicon.
+      }
       return (
         <div
           style={{
@@ -143,7 +138,7 @@ export function AttachmentRenderer({ attachment }) {
 
     case 'voice': {
       const { duration, waveform } = attachment.data;
-      const bars = waveform || Array.from({ length: 20 }, () => Math.random() * 0.8 + 0.2);
+      const bars = waveform || PLACEHOLDER_WAVEFORM;
       return (
         <div
           style={{

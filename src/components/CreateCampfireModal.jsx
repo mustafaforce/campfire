@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useWorldStore } from '../store/worldStore.js';
-import { latLngToWorld, worldToLatLng } from '../utils/worldMap.js';
+import { worldToLatLng } from '../utils/worldMap.js';
 
 export default function CreateCampfireModal() {
   const { showCreateModal, setShowCreateModal, createCampfire, camera } = useWorldStore();

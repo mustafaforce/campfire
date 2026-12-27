@@ -213,6 +213,15 @@ function TruthOrDare() {
 
 // ─── Would You Rather ────────────────────────────────────────────────────────
 
+// The game is local to this browser, so the other votes are made up.
+function simulateVotes(choice) {
+  const others = Math.floor(Math.random() * 8) + 2;
+  const first = Math.floor(Math.random() * others);
+  const votes = [first, others - first];
+  votes[choice] += 1;
+  return votes;
+}
+
 function WouldYouRather() {
   const [index, setIndex] = useState(0);
   const [voted, setVoted] = useState(null); // 0 or 1
@@ -222,12 +231,7 @@ function WouldYouRather() {
 
   const handleVote = (choice) => {
     if (voted !== null) return;
-    // Simulate other votes
-    const mockOther = Math.floor(Math.random() * 8) + 2;
-    const mockSplit = Math.floor(Math.random() * mockOther);
-    const newVotes = [mockSplit, mockOther - mockSplit];
-    newVotes[choice] += 1;
-    setVotes(newVotes);
+    setVotes(simulateVotes(choice));
     setVoted(choice);
   };
 

@@ -33,7 +33,7 @@ class CampfireSocket {
 
     try {
       this.ws = new WebSocket(url);
-    } catch (err) {
+    } catch {
       this.scheduleReconnect();
       return;
     }

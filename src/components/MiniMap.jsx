@@ -1,6 +1,5 @@
 import { useRef, useEffect, useCallback } from 'react';
 import { useWorldStore } from '../store/worldStore.js';
-import { latLngToWorld, drawWorldMap } from '../utils/worldMap.js';
 
 const MINI_W = 200;
 const MINI_H = 120;

@@ -1,6 +1,6 @@
-import { useState, useCallback } from 'react';
+import { useCallback } from 'react';
 
-export const MESSAGE_STYLES = {
+const MESSAGE_STYLES = {
   normal: {
     label: 'Normal',
     icon: '💬',

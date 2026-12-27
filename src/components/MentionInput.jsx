@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { useWorldStore } from '../store/worldStore.js';
 
 export default function MentionInput({ value, onChange, onKeyDown, placeholder, style }) {
@@ -109,31 +109,4 @@ export default function MentionInput({ value, onChange, onKeyDown, placeholder, 
       )}
     </div>
   );
-}
-
-// Highlight mentions in rendered message text
-export function renderMentions(text, currentUser) {
-  if (!text) return text;
-  const parts = text.split(/(@\w+)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith('@')) {
-      const name = part.slice(1);
-      const isMe = currentUser && name.toLowerCase() === currentUser.nickname?.toLowerCase();
-      return (
-        <span
-          key={i}
-          style={{
-            color: isMe ? '#ff8c00' : '#4ECDC4',
-            fontWeight: 600,
-            backgroundColor: isMe ? 'rgba(255, 140, 0, 0.12)' : 'rgba(78, 205, 196, 0.1)',
-            padding: '1px 4px',
-            borderRadius: 4,
-          }}
-        >
-          {part}
-        </span>
-      );
-    }
-    return part;
-  });
 }

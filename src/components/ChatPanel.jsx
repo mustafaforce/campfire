@@ -1,11 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useWorldStore } from '../store/worldStore.js';
-import ReactionPicker from './ReactionPicker.jsx';
-import { MessageStylePicker, StyledMessage, MESSAGE_STYLES } from './MessageStyles.jsx';
+import { MessageStylePicker, StyledMessage } from './MessageStyles.jsx';
 import MiniGames, { MiniGameButton } from './MiniGames.jsx';
-import AttachmentPicker, { AttachmentRenderer, linkDetector } from './ChatAttachments.jsx';
+import AttachmentPicker, { AttachmentRenderer } from './ChatAttachments.jsx';
 import TypingIndicator from './TypingIndicator.jsx';
-import MentionInput, { renderMentions } from './MentionInput.jsx';
+import MentionInput from './MentionInput.jsx';
 import { QuickReactBar, ReactionBadges } from './EmojiReactions.jsx';
 
 function FirePreview({ activity, participantCount }) {
@@ -94,7 +93,7 @@ function MessageActions({ msg, campfireId, onPin, onReply }) {
 
 export default function ChatPanel() {
   const {
-    campfires, selectedCampfireId, addMessage, sendMessage, zoomOut, enlargedChat, setEnlargedChat,
+    campfires, selectedCampfireId, sendMessage, zoomOut, enlargedChat, setEnlargedChat,
     user, pinArtifact, unpinArtifact, ritualMode, setRitualMode, setGhostPrompt,
     camera, isSpectating, setTyping, replyTo, setReplyTo, clearReplyTo, presence, users,
     setShowAuth,
@@ -105,7 +104,6 @@ export default function ChatPanel() {
   const [showGames, setShowGames] = useState(false);
   const [pendingAttachment, setPendingAttachment] = useState(null);
   const messagesEndRef = useRef(null);
-  const msgIdRef = useRef(0);
 
   const campfire = campfires.find((cf) => cf.id === selectedCampfireId);
 
@@ -145,19 +143,6 @@ export default function ChatPanel() {
   }, [handleSend]);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [campfire?.messages]);
-
-  // Simulate other users typing occasionally
-  useEffect(() => {
-    if (!campfire) return;
-    const interval = setInterval(() => {
-      const mockNames = ['Alice', 'Bob', 'Charlie', 'Diana', 'Eve'];
-      const name = mockNames[Math.floor(Math.random() * mockNames.length)];
-      if (Math.random() > 0.6) {
-        setTyping(campfire.id, name, name);
-      }
-    }, 4000);
-    return () => clearInterval(interval);
-  }, [campfire?.id, setTyping]);
 
   if (!campfire) return null;
 

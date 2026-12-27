@@ -307,7 +307,7 @@ export default function MapCanvas() {
       canvas.removeEventListener('touchmove', handleTouchMove);
       canvas.removeEventListener('touchend', handleTouchEnd);
     };
-  }, [panCamera, zoomCamera, animateToCampfire, setShowProfile]);
+  }, [panCamera, zoomCamera, animateToCampfire, setShowProfile, createCampfireAtPosition]);
 
   return (
     <canvas

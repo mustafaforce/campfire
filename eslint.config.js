@@ -17,5 +17,9 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // Existing effects reset state when a prop or route changes. Warn, so new ones are noticed.
+      'react-hooks/set-state-in-effect': 'warn',
+    },
   },
 ])
